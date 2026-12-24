@@ -6,12 +6,13 @@ import { overview } from './views/overview.js';
 import { flights } from './views/flights.js';
 import { stats } from './views/stats.js';
 import { detail } from './views/detail.js';
+import { next } from './views/next.js';
 import { edit } from './views/edit.js';
 import { importer } from './views/importer.js';
 import { settings } from './views/settings.js';
 
 const TABS = ['overview', 'flights', 'stats'];
-const VIEWS = { overview, flights, stats, settings, import: importer, new: edit, flight: detail, edit };
+const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit };
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 
@@ -44,6 +45,12 @@ const app = {
     history.back();
   },
   refresh() { render(true); },
+  /** An upcoming flight may have left since the page was drawn. */
+  recheck() {
+    const before = app.flights.map((f) => f.status).join();
+    rederive();
+    if (!/^(edit|new|import)/.test(current) && before !== app.flights.map((f) => f.status).join()) render(true);
+  },
   get needsBackup() { return app.records.length > 0 && (app.changedAt ?? 0) > (app.backupAt ?? 0); },
 
   async save(list) {
@@ -112,11 +119,7 @@ addEventListener('hashchange', () => {
 if (history.state?.i == null) history.replaceState({ i: 0 }, '');
 history.scrollRestoration = 'manual';
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !current) return;
-  // An upcoming flight may have left since the app was last looked at.
-  const before = app.flights.map((f) => f.status).join();
-  rederive();
-  if (!/^(edit|new|import)/.test(current) && before !== app.flights.map((f) => f.status).join()) render(true);
+  if (document.visibilityState === 'visible' && current) app.recheck();
 });
 
 // ---- offline copy and updates

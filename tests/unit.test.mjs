@@ -5,12 +5,13 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseCsv } from '../docs/js/csv.js';
 import { setRef, airport, airline } from '../docs/js/ref.js';
-import { wallToUtc, normalizeWall, normalizeDate, minutesBetween, dayShift } from '../docs/js/time.js';
+import { wallToUtc, countdown, normalizeWall, normalizeDate, minutesBetween, dayShift } from '../docs/js/time.js';
 import { distanceKm, centreLongitude } from '../docs/js/geo.js';
 import { derive } from '../docs/js/flight.js';
 import { readFlighty, planImport, pruneEdits } from '../docs/js/import.js';
 import { makeBackup, readBackup } from '../docs/js/store.js';
 import * as stats from '../docs/js/stats.js';
+import { readSeat } from '../docs/js/seat.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
@@ -173,6 +174,38 @@ test('totals, punctuality and shares', () => {
   const r = stats.records(list);
   assert.equal(`${r.longest.from}${r.longest.to}`, 'JFKTPE');
   assert.equal(r.tail.count, 3);
+});
+
+test('seat side comes from the letter and aircraft, and stays unknown when unclear', () => {
+  const side = (...a) => readSeat(...a)?.side;
+  assert.deepEqual(readSeat('023k'), { row: 23, letter: 'K', side: 'right' });
+  assert.equal(side('12C', 'Airbus A320'), 'left');
+  assert.equal(side('7D', 'Airbus A320'), 'right');
+  assert.equal(side('31D', 'Airbus A350-900'), 'centre');
+  assert.equal(side('19E', 'Boeing 757-200'), 'right');
+  assert.equal(side('19E', 'Boeing 787-9'), 'centre');
+  for (const wide of ['Airbus A330-300', 'Airbus A330-900neo', 'Airbus A340-600', 'Airbus A380-800', 'Boeing 747-8', 'Boeing 767-300ER', 'Boeing 777-300ER']) assert.equal(side('20E', wide), 'centre', wide);
+  for (const slim of ['Airbus A220-300', 'Airbus A319', 'Airbus A321neo', 'Boeing 737-800', 'Boeing 737 MAX 8', 'Embraer E190', 'Embraer 175']) assert.equal(side('20E', slim), 'right', slim);
+  assert.equal(side('19E'), null);
+  assert.equal(side('14F', '', 'Window'), 'right');
+  assert.equal(side('5C', 'Bombardier CRJ900'), null);
+  for (const bad of ['', null, 'K23', '0A', '12', 'Jumpseat', '12Z']) assert.equal(readSeat(bad), null, String(bad));
+});
+
+test('seating places every seat it can and counts the rest', () => {
+  const rows = [['1A'], ['9K'], ['10A'], ['47K'], ['61A'], ['19E'], ['']].map(([s], i) => flight(`s${i}`, 'EVA', String(i + 1), 'TPE', 'NRT', '2022-03-04T08:50', '2022-03-04T13:15', { Seat: s }));
+  const x = stats.seating(importAll(rows).records.map((r) => derive(r, NOW)));
+  assert.deepEqual(x.rows.map((r) => [r.label, ...r.cells]), [['1–9', 1, 0, 1], ['10–19', 1, 0, 0], ['20–29', 0, 0, 0], ['30–39', 0, 0, 0], ['40–49', 0, 0, 1], ['50+', 1, 0, 0]]);
+  assert.deepEqual([x.n, x.noSeat, x.noSide, x.front, x.back], [5, 1, 1, 1, 61]);
+  assert.deepEqual([x.side, x.letter], [{ keys: ['left'], count: 3 }, { keys: ['A'], count: 3 }]);
+  assert.equal(stats.seating([]).n, 0);
+});
+
+test('countdown splits into days, hours and minutes', () => {
+  const min = 60000;
+  assert.deepEqual(countdown((2 * 1440 + 3 * 60 + 4) * min + 59000), { days: 2, hours: 3, minutes: 4 });
+  assert.deepEqual(countdown(1440 * min), { days: 1, hours: 0, minutes: 0 });
+  assert.deepEqual(countdown(5000), { days: 0, hours: 0, minutes: 1 });
 });
 
 test('trend fills years with no flights', () => {

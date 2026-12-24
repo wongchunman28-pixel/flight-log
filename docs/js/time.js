@@ -68,6 +68,12 @@ export function normalizeDate(value) {
 
 export const minutesBetween = (a, b) => (a == null || b == null ? null : Math.round((b - a) / MIN));
 
+/** Whole days, hours and minutes in a stretch of time. The last minute counts as one. */
+export function countdown(ms) {
+  const m = Math.max(1, Math.floor(ms / MIN));
+  return { days: Math.floor(m / 1440), hours: Math.floor((m % 1440) / 60), minutes: m % 60 };
+}
+
 /** Whole calendar days from one wall time's date to another's. */
 export const dayShift = (fromWall, toWall) => Math.round((wallAsUtc(`${toWall.slice(0, 10)}T00:00`) - wallAsUtc(`${fromWall.slice(0, 10)}T00:00`)) / 86400000);
 

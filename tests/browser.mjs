@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { SAMPLE, toCsv, many } from './fixture.mjs';
+import { SAMPLE, toCsv, many, flight } from './fixture.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -66,7 +66,12 @@ async function main() {
   await page.locator('.strip').click();
   await page.getByRole('heading', { level: 1, name: 'BR 198' }).waitFor();
   assert.match(await page.locator('.notes').innerText(), /"clear", first snow\nof the season/);
+  // The booking reference is covered until asked for.
+  assert.equal(await page.getByText('ZZTEST').count(), 0);
+  await page.getByRole('button', { name: 'Show booking reference' }).click();
   await page.getByText('ZZTEST').waitFor();
+  await page.getByRole('button', { name: 'Hide booking reference' }).click();
+  assert.equal(await page.getByText('ZZTEST').count(), 0);
 
   // Edit; an unfinished edit survives leaving; then save.
   await page.getByRole('link', { name: 'Edit' }).click();
@@ -78,7 +83,7 @@ async function main() {
   await page.getByLabel('Notes').fill('<img src=x onerror=alert(1)>');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page.getByText('Changes saved.').waitFor();
-  await page.getByText('1A, Window').waitFor();
+  assert.match(await page.locator('.pass').innerText(), /Seat\s+1A\s+Window/);
   assert.equal(await page.locator('.notes img').count(), 0);
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByText('1 flight found.').or(page.getByText('0 flights found.')).waitFor();
@@ -117,8 +122,7 @@ async function main() {
   await page.getByRole('searchbox').fill('1a br198');
   await page.getByText('1 flight found.').waitFor();
   await page.locator('.strip').first().click();
-  await page.getByText('Terminal 2, Gate D9').waitFor();
-  await page.getByText('1A, Window').waitFor();
+  assert.match(await page.locator('.pass').innerText(), /Terminal\s+2\s+Gate\s+D9\s+Seat\s+1A\s+Window\s+Cabin\s+Economy/);
 
   // Units.
   await go(page, 'settings', 'Settings');
@@ -153,6 +157,36 @@ async function main() {
   console.log('ok  import, stats, search, edit, delete, add, re-import, backup, restore, offline');
 }
 
+/** The countdown runs on the airport's clock, and the page moves on when the flight leaves. */
+async function upcoming() {
+  const { page, site, context } = await start('upcoming', { serviceWorkers: 'block', timezoneId: 'America/New_York' });
+  await page.clock.install({ time: new Date('2030-04-30T23:59:30Z') });
+  await page.reload();
+  await go(page, 'next', 'Next flight');
+  await page.getByText('Nothing coming up.').waitFor();
+  const soon = flight('n1', 'EVA', '198', 'TPE', 'NRT', '2030-05-02T08:50', '2030-05-02T13:15', { future: true, 'Dep Gate': 'C6', 'Seat': '23K' });
+  const after = flight('n2', 'EVA', '197', 'NRT', 'TPE', '2030-05-09T14:15', '2030-05-09T17:10', { future: true });
+  const noTime = { 'Date': '2030-05-20', 'Airline': 'EVA', 'Flight': '11', 'From': 'TPE', 'To': 'LAX', 'Flight Flighty ID': 'n3' };
+  await importFile(page, [noTime, after, soon]);
+  await page.getByRole('button', { name: 'Import 3 flights' }).click();
+  await page.getByRole('link', { name: /^BR 198/ }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Next flight' }).waitFor();
+  // 08:50 in Taipei is 00:50 UTC.
+  assert.equal(await page.getByRole('timer').getAttribute('aria-label'), '1 day, 50 minutes');
+  assert.match(await page.locator('.timeline').innerText(), /08:50\s+Gate departure\s+TPE, Gate\s+C6\s+09:05\s+Take off\s+13:05\s+Landing\s+13:15\s+Gate arrival\s+NRT/);
+  assert.equal(await page.locator('.strip').count(), 2);
+  await page.clock.runFor(61000);
+  assert.equal(await page.getByRole('timer').getAttribute('aria-label'), '1 day, 49 minutes');
+  await page.clock.fastForward((24 * 60 + 51) * 60000);
+  await page.locator('.lede', { hasText: 'BR 197' }).waitFor();
+  await page.clock.fastForward(9 * 86400000);
+  await page.locator('.lede', { hasText: 'BR 11' }).waitFor();
+  assert.match(await page.getByRole('timer').innerText(), /^\d+\s+days$/);
+  await context.close();
+  site.close();
+  console.log('ok  countdown to the next flight, across time zones and past departure');
+}
+
 async function update() {
   const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
   const files = {};
@@ -180,12 +214,12 @@ async function layout() {
     await page.locator('.headline').waitFor();
     const id = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'long').id); }; }));
     const plain = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'b03').id); }; }));
-    for (const hash of [`flight-${plain}`, 'overview', 'flights', 'stats', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
+    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
       await page.evaluate((x) => { location.hash = x; }, hash);
       await page.waitForTimeout(120);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
-      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ap, .strip-times > span:not(.mid), .figures dd')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
+      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .pass .ends b, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
       if (split.length) problems.push(`${hash} at ${width}px breaks a value across lines: ${split.join(', ')}`);
       if (over > 0) problems.push(`${hash} at ${width}px is ${over}px too wide`);
       if (small.length) problems.push(`${hash}: small targets ${small.join(', ')}`);
@@ -217,7 +251,7 @@ async function speed() {
   console.log('ok  1,000 flights at a quarter of this CPU, ms:', JSON.stringify(times));
 }
 
-const results = await Promise.allSettled([main(), update(), layout(), speed()]);
+const results = await Promise.allSettled([main(), upcoming(), update(), layout(), speed()]);
 await browser.close();
 for (const r of results) if (r.status === 'rejected') problems.push(r.reason.stack);
 if (problems.length) { console.error(problems.join('\n\n')); process.exit(1); }

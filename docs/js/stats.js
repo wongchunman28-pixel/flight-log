@@ -1,5 +1,6 @@
 // Every number on the Overview and Stats pages. Canceled and upcoming flights never count.
 import { ON_TIME_MIN } from './flight.js';
+import { readSeat } from './seat.js';
 
 export const flown = (flights, year = null) => flights.filter((f) => f.status === 'flown' && (!year || f.date.startsWith(year)));
 export const years = (flights) => [...new Set(flown(flights).map((f) => f.date.slice(0, 4)))].sort().reverse();
@@ -101,6 +102,36 @@ export function split(list, field) {
   const parts = rank(list, (f) => f[field]);
   const n = parts.reduce((t, p) => t + p.count, 0);
   return { parts, n, unknown: list.length - n };
+}
+
+export const SIDES = ['left', 'centre', 'right'];
+
+/** Seats by side and by block of ten rows, front to back. Flights that can't be placed are counted, not guessed. */
+export function seating(list) {
+  const seats = list.map((f) => readSeat(f.seat, f.aircraft, f.seatType));
+  const placed = seats.filter((x) => x?.side);
+  const block = (x) => Math.min(5, Math.floor(x.row / 10));
+  const last = Math.max(-1, ...placed.map(block));
+  const rows = Array.from({ length: last + 1 }, (_, i) => ({
+    label: i === 0 ? '1–9' : i === 5 ? '50+' : `${i * 10}–${i * 10 + 9}`,
+    cells: SIDES.map((side) => placed.filter((x) => block(x) === i && x.side === side).length),
+  }));
+  const count = (keys) => {
+    const m = new Map();
+    for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1);
+    const most = Math.max(0, ...m.values());
+    return { keys: [...m].filter(([, n]) => n === most).map(([k]) => k).sort(), count: most };
+  };
+  const read = seats.filter(Boolean);
+  return {
+    n: placed.length, rows,
+    noSeat: list.length - read.length,
+    noSide: read.length - placed.length,
+    side: count(placed.map((x) => x.side)),
+    letter: count(read.map((x) => x.letter)),
+    front: read.length ? Math.min(...read.map((x) => x.row)) : null,
+    back: read.length ? Math.max(...read.map((x) => x.row)) : null,
+  };
 }
 
 export function records(list) {

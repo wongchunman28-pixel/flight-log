@@ -19,9 +19,9 @@ export function status(f) {
 }
 
 /** One flight as a strip: who and when on top, the leg below. */
-export function strip(f, units) {
+export function strip(f, units, href = `#flight-${encodeURIComponent(f.id)}`) {
   const st = status(f);
-  return h('a', { class: `strip ${f.status}`, href: `#flight-${encodeURIComponent(f.id)}` },
+  return h('a', { class: `strip ${f.status}`, href },
     h('span', { class: 'strip-top' }, h('b', {}, f.code || 'Flight'), h('span', {}, f.line?.name !== f.code ? f.line?.name : ''), h('time', { datetime: f.date }, shortDate(f.date))),
     h('span', { class: 'leg' },
       h('span', { class: 'ap' }, f.from), h('i', { class: 'line', 'aria-hidden': 'true' }), h('span', { class: 'ap' }, f.to)),

@@ -27,6 +27,7 @@ export function stats(app) {
       section('Routes', ranking({ rows: st.rank(list, st.routeKey), value: (r) => r.count, format: flights, onpick: (r) => find({ q: r.key.replace('–', ' ') }) }), h('p', { class: 'fine' }, 'Both directions together.')),
       aircraftSection(list, section, flights, find),
       punctualitySection(list, section),
+      seatSection(list, section),
       splitSection(list, section),
       milestoneSection(app, list, section)));
 }
@@ -69,6 +70,26 @@ function punctualitySection(list, section) {
     ranking({ rows: p.bands, value: (r) => r.count, format: (r) => num(r.count), top: 6 }),
     p.airlines.length > 0 && [h('h3', {}, 'On-time arrivals by airline'), ranking({ rows: p.airlines, name: (r) => r.name, sub: (r) => plural(r.n, 'flight'), value: (r) => r.onTime / r.n, max: 1, format: (r) => pct(r.onTime, r.n) })],
     p.worst.length > 0 && [h('h3', {}, 'Longest delays'), h('ul', { class: 'links' }, p.worst.map((f) => h('li', {}, h('a', { href: `#flight-${encodeURIComponent(f.id)}` }, h('b', {}, duration(f.arrDelay)), h('span', {}, `${f.code}, ${f.from} to ${f.to}, ${shortDate(f.date)}`)))))]);
+}
+
+function seatSection(list, section) {
+  const x = st.seating(list);
+  if (!x.n) return null;
+  const most = Math.max(...x.rows.flatMap((r) => r.cells));
+  const shade = (n) => (n ? `s${Math.ceil((n / most) * 4)}` : null);
+  const names = { left: 'Left', centre: 'Centre', right: 'Right' };
+  const left = [x.noSeat && `${plural(x.noSeat, 'flight')} without a seat number`, x.noSide && `${num(x.noSide)} where the side isn’t clear`].filter(Boolean);
+  return section('Where you sit',
+    h('table', { class: 'cabin' },
+      h('caption', {}, 'Front of the aircraft'),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Rows'), st.SIDES.map((k) => h('th', { scope: 'col' }, names[k])))),
+      h('tbody', {}, x.rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.label), r.cells.map((n) => h('td', {}, h('span', { class: shade(n) }, num(n)))))))),
+    facts([
+      ['Usual side', x.side.keys.length < 3 && x.side.keys.map((k) => names[k]).join(' and '), x.side.keys.length === 1 && `${num(x.side.count)} of ${plural(x.n, 'flight')}`],
+      ['Usual letter', x.letter.keys.length < 3 && x.letter.keys.join(' and '), x.letter.keys.length < 3 && `${plural(x.letter.count, 'flight')}${x.letter.keys.length > 1 ? ' each' : ''}`],
+      ['Furthest forward', `Row ${x.front}`], ['Furthest back', x.back !== x.front && `Row ${x.back}`],
+    ]),
+    h('p', { class: 'fine' }, `A general cabin, not the layout of any one aircraft. The side comes from the seat letter and aircraft type.${left.length ? ` Not placed: ${left.join(' and ')}.` : ''}`));
 }
 
 function splitSection(list, section) {
