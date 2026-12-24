@@ -26,7 +26,7 @@ export function flights(app) {
   const years = new Set();
   for (const f of app.flights) {
     if (f.airline) lines.set(f.airline, f.line.name);
-    for (const [c, a] of [[f.from, f.fromAp], [f.to, f.toAp], [f.landed, f.landedAp]]) airports.set(c, a ? `${c} ${a.city}` : c);
+    for (const [c, a] of [[f.from, f.fromAp], [f.to, f.toAp], [f.landed, f.landedAp]]) airports.set(c, a ? `${c} ${a.place}` : c);
     years.add(f.date.slice(0, 4));
   }
   const results = h('div', { class: 'results' });

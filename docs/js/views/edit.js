@@ -51,7 +51,7 @@ export function edit(app, id) {
     return h('div', { class: rest.type === 'checkbox' ? 'field check' : 'field' }, h('label', { for: el.id }, label), el, hint && info);
   };
   const code3 = { maxlength: 3, placeholder: 'TPE' };
-  const place = (c) => (c.length < 3 ? '' : airport(c) ? `${airport(c).city}, ${airport(c).name}` : 'Not in the airport list. Distance and duration can’t be worked out.');
+  const place = (c) => (c.length < 3 ? '' : airport(c) ? `${airport(c).place}, ${airport(c).name}` : 'Not in the airport list. Distance and duration can’t be worked out.');
   const carrier = (c) => (c.length < 2 ? '' : airline(c).unknown ? 'Not in the airline list' : airline(c).name);
   const when = (name, label) => field(name, label, { type: 'datetime-local' });
   const group = (title, open, ...body) => h('details', { class: 'panel', open }, h('summary', {}, title), h('div', { class: 'grid' }, body));

@@ -96,7 +96,7 @@ function mostSection(r) {
   };
   const rows = [
     ['Airline', ...top((f) => f.airline, (x) => r.list.find((f) => f.airline === x.key).line.name)],
-    ['Airport', ...top((f) => [f.from, f.landed], (x) => airport(x.key)?.city ?? x.key)],
+    ['Airport', ...top((f) => [f.from, f.landed], (x) => airport(x.key)?.place ?? x.key)],
     ['Route', ...top(st.routeKey)],
     ['Aircraft', ...top((f) => f.aircraft)],
     ['Cabin', ...top((f) => f.cabin)],

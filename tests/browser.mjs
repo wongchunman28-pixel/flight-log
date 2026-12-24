@@ -323,7 +323,7 @@ async function extras() {
   let hit = false;
   for (let y = 160; y < 620 && !hit; y += 30) for (let x = 25; x < 380 && !hit; x += 30) { await page.mouse.click(x, y); await page.waitForTimeout(5); hit = await page.locator('.sheet').isVisible(); }
   assert.ok(hit, 'nothing on the map could be chosen');
-  assert.match(await page.locator('.sheet').innerText(), /(HKG|TPE)[\s\S]*2 flights/);
+  assert.match(await page.locator('.sheet').innerText(), /^(HKG Hong Kong|TPE Taipei \(Taoyuan\)|\w{3}–\w{3})\s+2 flights/);
   await page.getByRole('button', { name: 'View flights' }).click();
   await page.getByText('2 flights found.').waitFor();
   await page.goBack();
@@ -331,6 +331,19 @@ async function extras() {
   await page.getByRole('button', { name: 'Close' }).click();
   await page.locator('.sheet').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'All time' }).click();
+
+  // An airport has the same name on every page as on the flight's card.
+  await go(page, 'stats', 'Stats');
+  await page.getByRole('button', { name: /^TPE\s*Taipei \(Taoyuan\)/ }).waitFor();
+  await go(page, 'flights', 'Flights');
+  const menu = await page.getByLabel('airport', { exact: true }).locator('option').allTextContents();
+  for (const name of ['HND Tokyo (Haneda)', 'NRT Tokyo (Narita)', 'TSA Taipei (Songshan)', 'HKG Hong Kong']) assert.ok(menu.includes(name), `${name} not in ${menu}`);
+  await page.evaluate(() => { location.hash = 'year-2023'; });
+  await page.locator('.v-year').getByText(/^Taipei \(Taoyuan\)/).waitFor();
+  await page.evaluate(() => { location.hash = 'new'; });
+  await page.getByLabel('From', { exact: true }).fill('nrt');
+  await page.getByText('Tokyo (Narita), Narita International Airport').waitFor();
+  await page.goBack();
 
   // Month by month.
   await go(page, 'stats', 'Stats');

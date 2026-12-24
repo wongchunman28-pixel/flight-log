@@ -440,6 +440,9 @@ dialog .actions button:first-child { background: var(--fill) !important; }
   .ends { column-gap: 14px; }
   .places { font-size: 14px; }
   .own { white-space: normal; }
+  .sheet { flex-wrap: wrap; }
+  .sheet > div { flex-basis: 100%; }
+  .sheet .btn { flex: 1; }
   .pass .tiles dd { font-size: 17px; }
   .times { font-size: 13px; letter-spacing: -.01em; }
   .times td, .times thead th { padding-left: 5px; }

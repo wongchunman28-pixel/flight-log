@@ -25,7 +25,7 @@ export function stats(app) {
     h('div', { class: 'page' },
       trendSection(app, list, section),
       !app.year && monthsSection(app, list, section),
-      section('Airports', ranking({ rows: st.rank(list, (f) => [f.from, f.landed]), name: (r) => r.key, sub: (r) => airport(r.key)?.city, value: (r) => r.count, format: flights, onpick: (r) => find({ airport: r.key }) }),
+      section('Airports', ranking({ rows: st.rank(list, (f) => [f.from, f.landed]), name: (r) => r.key, sub: (r) => airport(r.key)?.place, value: (r) => r.count, format: flights, onpick: (r) => find({ airport: r.key }) }),
         h('p', { class: 'fine' }, 'Flights that left from or landed at each airport.')),
       section('Countries and regions', ranking({ rows: st.rank(list, (f) => [f.fromAp?.country, f.landedAp?.country]), name: (r) => countryName(r.key), value: (r) => r.count, format: flights, onpick: (r) => find({ country: r.key }) }),
         h('p', { class: 'fine' }, 'Flights that left from or landed in each.')),

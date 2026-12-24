@@ -27,7 +27,7 @@ export function map(app) {
     if (x.airport) {
       const a = airport(x.airport);
       const mine = list.filter((f) => f.from === x.airport || f.landed === x.airport);
-      title = `${x.airport} ${a.city}`;
+      title = `${x.airport} ${a.place}`;
       text = `${plural(mine.length, 'flight')}, ${countryName(a.country)}`;
       conditions = { airport: x.airport };
     } else {
