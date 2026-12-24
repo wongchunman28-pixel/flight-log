@@ -112,6 +112,7 @@ function render(keepScroll = false) {
   if (!keepScroll) {
     hideToast();
     if (pending) toast(...pending);
+    else if (route.name === 'overview') offer(); // moving on hides it, coming home brings it back
     pending = null;
   }
 }
@@ -124,22 +125,49 @@ addEventListener('hashchange', () => {
 if (history.state?.i == null) history.replaceState({ i: 0 }, '');
 history.scrollRestoration = 'manual';
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && current) app.recheck();
+  if (document.visibilityState !== 'visible') return;
+  if (current) app.recheck();
+  // The phone keeps the app open for days, so look for a new version on every return.
+  reg?.update().catch(() => {});
 });
 
 // ---- offline copy and updates
+let reg = null;
+const ready = () => !!(reg?.waiting && nav.serviceWorker.controller);
+const offer = () => { if (ready()) toast('An update is ready.', { label: 'Update now', run: app.updates.apply }, 0); };
+
+app.updates = {
+  /** The version running now, null without an offline copy, or '' if it doesn’t answer. */
+  version: () => new Promise((done) => {
+    const worker = nav.serviceWorker?.controller;
+    if (!worker) { done(null); return; }
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e) => done(e.data);
+    worker.postMessage('version', [port2]);
+    setTimeout(done, 2000, '');
+  }),
+  ready,
+  /** Looks for a new version and waits for it to download. True if there is one. Throws when offline. */
+  async check() {
+    await reg.update();
+    const worker = reg.installing;
+    if (worker) await new Promise((done) => worker.addEventListener('statechange', () => worker.state !== 'installing' && done()));
+    if (worker?.state === 'redundant') throw new Error('The download didn’t finish.');
+    return ready();
+  },
+  apply() {
+    nav.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+    reg.waiting?.postMessage('activate');
+  },
+};
+
 async function serviceWorker() {
   if (!('serviceWorker' in nav)) return;
-  const reg = await nav.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-  const offer = () => {
-    if (!reg.waiting || !nav.serviceWorker.controller) return;
-    toast('An update is ready.', { label: 'Update now', run: () => {
-      nav.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-      reg.waiting?.postMessage('activate');
-    } }, 0);
-  };
+  reg = await nav.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  const watch = () => reg.installing?.addEventListener('statechange', offer);
+  reg.addEventListener('updatefound', watch);
+  watch();
   offer();
-  reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', offer));
 }
 
 try {

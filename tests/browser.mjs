@@ -252,10 +252,33 @@ async function update() {
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   files['/sw.js'] = sw.replace(/VERSION = '\w+'/, "VERSION = 'next'");
   await page.reload();
-  await page.getByText('An update is ready.').waitFor();
+  const notice = page.getByText('An update is ready.');
+  await notice.waitFor();
+  // Moving on hides the notice, coming home brings it back.
+  await go(page, 'import', 'Import from Flighty');
+  assert.equal(await notice.isVisible(), false);
+  await page.evaluate(() => { location.hash = 'overview'; });
+  await notice.waitFor();
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Update now' }).click()]);
   await page.waitForSelector('h1');
   await page.waitForFunction(async () => (await caches.keys()).join() === 'flight-log-next');
+
+  // Settings names the version and finds the next one when asked.
+  await go(page, 'settings', 'Settings');
+  await page.getByText('Version next').waitFor();
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await page.getByText('You have the latest version, next.').waitFor();
+  files['/sw.js'] = sw.replace(/VERSION = '\w+'/, "VERSION = 'third'");
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await page.getByText('A new version has been downloaded.').waitFor();
+  await Promise.all([page.waitForEvent('load'), page.locator('#view').getByRole('button', { name: 'Update now' }).click()]);
+  await page.getByText('Version third').waitFor();
+
+  // Coming back to an app that was left open looks for a new version too.
+  await page.waitForTimeout(3000); // the browser's own check after loading is over by now
+  files['/sw.js'] = sw.replace(/VERSION = '\w+'/, "VERSION = 'fourth'");
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await notice.waitFor();
   await context.close();
   site.close();
   console.log('ok  update offered and applied');

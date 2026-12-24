@@ -1,6 +1,6 @@
 // Keeps the whole app on the device. The block below is written by scripts/stamp-sw.mjs.
 /* files */
-const VERSION = 'fc2071713f8c';
+const VERSION = '03d3b2cbb145';
 const FILES = [
   "./",
   "app.css",
@@ -64,7 +64,10 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k)))));
 });
-self.addEventListener('message', (e) => { if (e.data === 'activate') self.skipWaiting(); });
+self.addEventListener('message', (e) => {
+  if (e.data === 'activate') self.skipWaiting();
+  if (e.data === 'version') e.ports[0].postMessage(VERSION);
+});
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true })) ?? fetch(e.request)));

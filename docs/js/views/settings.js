@@ -60,7 +60,34 @@ export function settings(app) {
       const f = merged(r);
       return h('li', {}, h('span', {}, `${flightCode(airline(f.airline), f.number)} ${f.from} to ${f.to}, ${shortDate(f.date)}`), h('button', { type: 'button', class: 'btn small', onclick: async () => { await app.save([{ ...r, deleted: false }]); app.refresh(); toast('Flight restored.'); } }, 'Restore'));
     }))),
+    versionSection(app, section),
     section('How things are counted', h('p', {}, 'Distance is the great circle between airports. Time on board runs gate to gate, using actual times where both are known. On time means arriving no more than 15 minutes late. Canceled and upcoming flights are left out of every total. A diverted flight counts to where it landed. An airline counts towards the alliance it was in on the day; regional partners flying under their own code may show as no alliance. Which side you sat on is worked out from the seat letter and the aircraft type.')),
     section('Data sources', h('p', {}, 'Airports from ', ext('https://ourairports.com/data/', 'OurAirports'), ' (public domain) and ', ext('https://github.com/mwgg/Airports', 'mwgg/Airports'), ' (MIT). Airlines from ', ext('https://github.com/vradarserver/standing-data', 'VRS standing data'), ' (CC0), as of 23 December 2026, and closed airlines from ', ext('https://openflights.org/data', 'OpenFlights'), ' (ODbL). Alliance members as of 24 December 2026, updated by hand. Maps and city lights from ', ext('https://www.naturalearthdata.com/', 'Natural Earth'), '. Type: Inter (OFL). Not affiliated with Flighty.')),
     app.records.length > 0 && h('button', { type: 'button', class: 'btn danger-text', onclick: erase }, 'Erase everything')));
+}
+
+/** Which version this is, and a way to ask for the next one instead of waiting for the notice. */
+function versionSection(app, section) {
+  const say = h('p', { role: 'status' }, 'Version …');
+  const button = h('button', { type: 'button', class: 'btn' });
+  const show = (text, label, run) => { say.textContent = text; button.textContent = label; button.onclick = run; button.disabled = false; };
+  const found = () => show('A new version has been downloaded. Your flights stay as they are.', 'Update now', () => { button.disabled = true; app.updates.apply(); });
+  const check = async () => {
+    button.disabled = true;
+    say.textContent = 'Looking for a new version…';
+    try {
+      if (await app.updates.check()) found();
+      else {
+        const v = await app.updates.version();
+        show(`You have the latest version${v ? `, ${v.slice(0, 6)}` : ''}.`, 'Check again', check);
+      }
+    } catch { show('Couldn’t check. Make sure you’re online, then try again.', 'Try again', check); }
+  };
+  const box = section('App version', say, h('div', { class: 'stack' }, button));
+  if (app.updates.ready()) found();
+  else {
+    show('Version …', 'Check for updates', check);
+    app.updates.version().then((v) => { if (v === null) box.remove(); else if (say.textContent === 'Version …') say.textContent = v ? `Version ${v.slice(0, 6)}` : 'See whether there’s a newer version.'; });
+  }
+  return box;
 }
