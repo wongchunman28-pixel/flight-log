@@ -3,17 +3,19 @@ let airports = {};
 let airlines = {};
 let byIata = {};
 let alliances = {};
+let registrations = {};
 
-export function setRef(a, l, x = null) {
+export function setRef(a, l, x = null, r = {}) {
   airports = a;
   airlines = l;
   byIata = {}; // the first with a code keeps it: the table is ordered by size
   alliances = x?.members ?? {};
+  registrations = r;
   for (const [icao, [name, iata]] of Object.entries(l)) if (iata && !byIata[iata]) byIata[iata] = { icao, name, iata };
 }
 
 export async function loadRef() {
-  const tables = await Promise.all(['airports', 'airlines', 'alliances'].map((f) => fetch(`data/${f}.json`).then((r) => {
+  const tables = await Promise.all(['airports', 'airlines', 'alliances', 'registrations'].map((f) => fetch(`data/${f}.json`).then((r) => {
     if (!r.ok) throw new Error(`Could not load ${f}`);
     return r.json();
   })));
@@ -35,6 +37,16 @@ export function airline(code) {
   const l = own(airlines, code);
   if (l) return { icao: code, name: l[0], iata: l[1] };
   return own(byIata, code) ?? { icao: code, name: code, iata: '', unknown: true };
+}
+
+/** An aircraft's registration with its hyphen, B-16740 for the B16740 that Flighty exports. As it came if no country's rule fits. */
+export function registration(tail) {
+  if (!tail || tail.includes('-')) return tail;
+  for (let n = Math.min(4, tail.length - 1); n > 0; n--) { // the longest prefix first: CS is Portugal, C is Canada
+    const rule = own(registrations, tail.slice(0, n));
+    if (rule && new RegExp(`^(?:${rule})$`).test(tail.slice(n))) return `${tail.slice(0, n)}-${tail.slice(n)}`;
+  }
+  return tail;
 }
 
 export const NO_ALLIANCE = 'No alliance';

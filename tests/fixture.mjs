@@ -27,7 +27,7 @@ export function flight(id, airline, number, from, to, dep, arr, x = {}) {
 }
 
 const seat = (s, type, cabin, reason) => ({ 'Seat': s, 'Seat Type': type, 'Cabin Class': cabin, 'Flight Reason': reason });
-const plane = (type, tail) => ({ 'Aircraft Type Name': type, 'Tail Number': tail });
+const plane = (type, tail) => ({ 'Aircraft Type Name': type, 'Tail Number': tail.replace('-', '') }); // Flighty leaves the hyphen out
 
 export const SAMPLE = [
   flight('a01', 'EVA', '198', 'TPE', 'NRT', '2022-03-04T08:50', '2022-03-04T13:15', { depDelay: 6, arrDelay: -12, ...seat('23K', 'Window', 'Economy', 'Leisure'), ...plane('Boeing 787-10', 'B-17811'), 'Dep Terminal': '2', 'Dep Gate': 'C6', 'Arr Terminal': '1', 'Arr Gate': '35', 'PNR': 'ZZTEST', 'Notes': 'Fuji on the left, "clear", first snow\nof the season' }),

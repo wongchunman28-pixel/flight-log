@@ -139,6 +139,7 @@ async function main() {
   assert.match(await page.locator('.pass').innerText(), /Taipei \(Taoyuan\)\s+[A-Z][\s\S]*Scheduled\s+\d\d:\d\d\s+UTC\+08:00/);
   assert.doesNotMatch(await page.locator('.pass').innerText(), /Great-circle|behind|ahead/);
   assert.match(await page.locator('.pass').innerText(), /6m late[\s\S]*Terminal\s+2\s+Gate\s+D9[\s\S]*12m early[\s\S]*Seat\s+1A\s+Window\s+Cabin\s+Economy/);
+  assert.match(await page.locator('#view').innerText(), /Tail number\s+B-17811/); // B17811 in the file
   assert.match(await page.locator('.times').first().innerText(), /Gate out\s+08:50\s+08:56\s+6m late\s+Taxi out\s+15m\s+18m\s+\+3m\s+Take off/);
   await page.getByRole('button', { name: /^TPE to NRT/ }).click();
   await page.getByText('5 flights found.').waitFor();

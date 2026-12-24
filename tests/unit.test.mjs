@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseCsv } from '../docs/js/csv.js';
-import { setRef, airport, airline, allianceOf } from '../docs/js/ref.js';
+import { setRef, airport, airline, allianceOf, registration } from '../docs/js/ref.js';
 import { wallToUtc, countdown, normalizeWall, normalizeDate, minutesBetween, dayShift } from '../docs/js/time.js';
 import { distanceKm, centreLongitude } from '../docs/js/geo.js';
 import { derive } from '../docs/js/flight.js';
@@ -21,7 +21,7 @@ import { machineLines } from '../docs/js/yearcard.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
-setRef(json('airports.json'), json('airlines.json'), json('alliances.json'));
+setRef(json('airports.json'), json('airlines.json'), json('alliances.json'), json('registrations.json'));
 const NOW = Date.UTC(2026, 11, 24);
 let n = 0;
 const id = () => `id${n++}`;
@@ -383,6 +383,19 @@ test('aircraft: ICAO type codes, and none where the name leaves it open', () => 
   for (const open of ['Airbus A330', 'Boeing 787', 'Embraer 175', 'ATR 72', 'Balloon', '', null]) assert.equal(icaoType(open), '');
   assert.deepEqual(['Airbus A330', 'Boeing 787 Dreamliner', 'Embraer 175', 'Balloon', null].map(shortType), ['A330', '787 Dreamliner', 'Embraer 175', 'Balloon', '']);
   assert.deepEqual(aircraft('Boeing 787-9'), { maker: 'Boeing', type: '787-9' });
+});
+
+test('tail numbers: the hyphen Flighty leaves out', () => {
+  const real = ['B-HLA', 'B-16740', 'B-LRA', 'B-MAX', 'B-1234', 'B-305A', '9V-SHA', 'G-EUUA', 'TC-JJE', 'D-AIMA', 'F-GSTA', 'CS-TNA', 'C-FIVS', 'EI-DVM', 'PH-BHA', 'HB-JCA', 'VH-OQA', 'ZK-NZE', 'HS-TGA', '9M-MXA', 'PK-GIA', 'RP-C8762',
+    'VN-A898', 'XU-787', 'VT-ANA', 'A6-EDA', 'A7-BAA', 'A9C-FG', 'A4O-BX', '4X-EDA', 'JY-AZA', 'HZ-AK11', 'ET-AOO', '5Y-KZA', 'ZS-SXA', 'RA-73701', 'HP-1829CMP', 'LV-FNI', 'PR-GXA', 'CC-BBA', 'XA-AMX', 'VP-BDK', 'RDPL-34222', 'TF-FIJ', 'LN-RKH', 'OH-LWA', '8Q-IAA', '4R-ALA'];
+  assert.deepEqual(real.map((r) => registration(r.replace('-', ''))), real);
+  // Written without a hyphen, already right, or no registration at all.
+  for (const as of ['N12125', 'N7', 'JA840J', 'JA12AN', 'HL8208', 'UK32016', 'YV2850', 'B-HLA', 'B', 'B1', 'QQQQQQ', '', null]) assert.equal(registration(as), as);
+  // The two spellings count as one plane, and the full one isn't an edit.
+  const rec = (id, imported, edits = {}) => derive({ id, imported: { ...readFlighty(toCsv([SAMPLE[0]])).flights[0], ...imported }, edits });
+  assert.equal(rec('a', { tail: 'B16740' }).tail, 'B-16740');
+  assert.equal(rec('a', { tail: 'B16740' }, { tail: 'BHLA' }).tail, 'B-HLA');
+  assert.deepEqual(pruneEdits({ tail: 'B16740' }, { tail: 'B-16740', seat: '1A' }), { seat: '1A' });
 });
 
 test('the offline file list matches docs/', () => {

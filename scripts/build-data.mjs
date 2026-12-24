@@ -1,4 +1,4 @@
-// Builds docs/data/airports.json and docs/data/airlines.json.
+// Builds airports.json, airlines.json and registrations.json in docs/data/.
 //
 //   node scripts/build-data.mjs <dir>
 //
@@ -109,5 +109,22 @@ const size = Object.fromEntries(Object.keys(airlines).map((k) => [k, routes(k)])
 const order = Object.keys(airlines).sort((a, b) => (b in extra) - (a in extra) || size[b] - size[a] || current.has(b) - current.has(a) || (a < b ? -1 : 1));
 writeFileSync(new URL('airlines.json', out), `{\n${order.map((k) => `${JSON.stringify(k)}:${JSON.stringify(airlines[k])}`).join(',\n')}\n}\n`);
 
+// ---- aircraft registrations: country prefix -> what may follow its hyphen
+// Prefixes written without one, like N and JA, are left out.
+const registrations = {};
+const marks = parseCsv(read('standing-data/registration-prefixes/schema-01/reg-prefixes.csv').replace(/^\uFEFF/, ''));
+const mark = Object.fromEntries(marks[0].map((name, i) => [name, i]));
+const rows = marks.slice(1).filter((r) => r[mark.Prefix]);
+const bare = new Set(rows.filter((r) => !r[mark.FormatTemplate].includes('-')).map((r) => r[mark.Prefix]));
+for (const r of rows) {
+  const prefix = r[mark.Prefix];
+  const rule = r[mark.DecodeFullRegex].replace('?<code>', '?:');
+  if (bare.has(prefix)) continue;
+  if (!rule.startsWith(`${prefix}-`)) throw new Error(`Unexpected registration rule: ${rule}`);
+  (registrations[prefix] ??= []).push(rule.slice(prefix.length + 1));
+}
+writeFileSync(new URL('registrations.json', out), `{\n${Object.entries(registrations).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v.join('|'))}`).join(',\n')}\n}\n`);
+
+console.log(`${Object.keys(registrations).length} registration prefixes, without a hyphen: ${[...bare].join(' ')}`);
 console.log(`${Object.keys(airports).length} airports, ${Object.keys(airlines).length} airlines`);
 console.log(`${disagreements.length} airports where the two time zone sources disagree:`, disagreements.join('; '));

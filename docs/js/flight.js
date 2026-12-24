@@ -1,5 +1,5 @@
 // The shape of a flight, and everything worked out from its raw fields.
-import { airport, airline } from './ref.js';
+import { airport, airline, registration } from './ref.js';
 import { distanceKm } from './geo.js';
 import { wallToUtc, minutesBetween, today } from './time.js';
 
@@ -11,10 +11,11 @@ export const ON_TIME_MIN = 15;
 const MAX_FLIGHT_MIN = 24 * 60;
 const MAX_DELAY_MIN = 72 * 60;
 
-/** Flighty writes some choices as PREMIUM_ECONOMY; these read as the form's own words do. */
+/** Flighty writes some choices as PREMIUM_ECONOMY and tail numbers as B16740; these read as they should. */
 export function readable(f) {
   const out = { ...f };
   for (const k of ['seatType', 'cabin', 'reason']) if (/^[A-Z][A-Z_ ]+$/.test(out[k] ?? '')) out[k] = out[k].toLowerCase().replaceAll('_', ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  if (out.tail) out.tail = registration(out.tail);
   return out;
 }
 
