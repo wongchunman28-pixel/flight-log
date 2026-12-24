@@ -7,7 +7,7 @@ let alliances = {};
 export function setRef(a, l, x = null) {
   airports = a;
   airlines = l;
-  byIata = {};
+  byIata = {}; // the first with a code keeps it: the table is ordered by size
   alliances = x?.members ?? {};
   for (const [icao, [name, iata]] of Object.entries(l)) if (iata && !byIata[iata]) byIata[iata] = { icao, name, iata };
 }

@@ -5,9 +5,10 @@
 // <dir> must hold these downloads:
 //   oa.csv            https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv
 //   mwgg.json         https://raw.githubusercontent.com/mwgg/Airports/master/airports.json
+//   standing-data/    https://codeload.github.com/vradarserver/standing-data/tar.gz/refs/heads/main, unpacked
 //   of_airlines.dat   https://raw.githubusercontent.com/jpatokal/openflights/master/data/airlines.dat
 //   tz.cjs            the tz-lookup 6.1.25 npm package's tz.js, renamed
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { parseCsv } from '../docs/js/csv.js';
@@ -63,16 +64,32 @@ for (const [iata, a] of [...best].sort(([x], [y]) => (x < y ? -1 : 1))) {
 writeFileSync(new URL('airports.json', out), `{\n${Object.entries(airports).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n')}\n}\n`);
 
 // ---- airlines: ICAO code -> [name, IATA code]
+// Standing data is kept up to date, so it decides. OpenFlights stopped in the 2010s and only adds
+// airlines that have since closed.
 const airlines = {};
+const standing = parseCsv(read('standing-data/airlines/schema-01/airlines.csv').replace(/^\uFEFF/, ''));
+const at = Object.fromEntries(standing[0].map((name, i) => [name, i]));
+for (const r of standing.slice(1)) {
+  if (/^[A-Z]{3}$/.test(r[at.ICAO] ?? '')) airlines[r[at.ICAO]] = [r[at.Name], /^[A-Z0-9]{2}$/.test(r[at.IATA]) ? r[at.IATA] : ''];
+}
+const current = new Set(Object.keys(airlines));
 for (const r of parseCsv(read('of_airlines.dat').replaceAll('\\N', ''))) {
   const [, name, , iata, icao, , , active] = r;
   if (!/^[A-Z]{3}$/.test(icao ?? '') || icao === 'N/A') continue;
-  if (airlines[icao] && active !== 'Y') continue;
+  if (current.has(icao) || (airlines[icao] && active !== 'Y')) continue;
   airlines[icao] = [name, /^[A-Z0-9]{2}$/.test(iata ?? '') ? iata : ''];
 }
-// Carriers that are missing from OpenFlights, or renamed since.
-Object.assign(airlines, JSON.parse(readFileSync(new URL('./airlines-extra.json', import.meta.url), 'utf8')));
-writeFileSync(new URL('airlines.json', out), `{\n${Object.keys(airlines).sort().map((k) => `${JSON.stringify(k)}:${JSON.stringify(airlines[k])}`).join(',\n')}\n}\n`);
+// Corrections, and closed airlines whose code now belongs to someone obscure.
+const extra = JSON.parse(readFileSync(new URL('./airlines-extra.json', import.meta.url), 'utf8'));
+Object.assign(airlines, extra);
+// Several airlines can share a two-letter code, and ref.js takes the first: our corrections, then whoever flies the most routes.
+const routes = (icao) => {
+  const file = join(dir, `standing-data/routes/schema-01/${icao[0]}/${icao}-all.csv`);
+  return existsSync(file) ? readFileSync(file, 'utf8').split('\n').length : 0;
+};
+const size = Object.fromEntries(Object.keys(airlines).map((k) => [k, routes(k)]));
+const order = Object.keys(airlines).sort((a, b) => (b in extra) - (a in extra) || size[b] - size[a] || current.has(b) - current.has(a) || (a < b ? -1 : 1));
+writeFileSync(new URL('airlines.json', out), `{\n${order.map((k) => `${JSON.stringify(k)}:${JSON.stringify(airlines[k])}`).join(',\n')}\n}\n`);
 
 console.log(`${Object.keys(airports).length} airports, ${Object.keys(airlines).length} airlines`);
 console.log(`${disagreements.length} airports where the two time zone sources disagree:`, disagreements.join('; '));

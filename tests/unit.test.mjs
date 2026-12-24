@@ -350,6 +350,9 @@ test('backup round-trips and damaged ones are refused', () => {
 test('airline codes: ICAO, IATA and unknown', () => {
   assert.equal(airline('EVA').name, 'EVA Air');
   assert.equal(airline('BR').icao, 'EVA');
+  // Codes that changed hands: what Flighty exports, and what gets typed.
+  assert.deepEqual(airline('TGW'), { icao: 'TGW', name: 'Scoot', iata: 'TR' });
+  assert.deepEqual(['TR', 'LX', 'QF', 'CA', 'KA', 'MI', '9C', 'JL', 'CX', 'VZ'].map((c) => airline(c).icao), ['TGW', 'SWR', 'QFA', 'CCA', 'HDA', 'SLK', 'CQH', 'JAL', 'CPA', 'TVJ']);
   assert.equal(airline('constructor').unknown, true);
 });
 
