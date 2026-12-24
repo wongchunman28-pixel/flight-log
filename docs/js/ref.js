@@ -2,20 +2,22 @@
 let airports = {};
 let airlines = {};
 let byIata = {};
+let alliances = {};
 
-export function setRef(a, l) {
+export function setRef(a, l, x = null) {
   airports = a;
   airlines = l;
   byIata = {};
+  alliances = x?.members ?? {};
   for (const [icao, [name, iata]] of Object.entries(l)) if (iata && !byIata[iata]) byIata[iata] = { icao, name, iata };
 }
 
 export async function loadRef() {
-  const [a, l] = await Promise.all(['airports', 'airlines'].map((f) => fetch(`data/${f}.json`).then((r) => {
+  const tables = await Promise.all(['airports', 'airlines', 'alliances'].map((f) => fetch(`data/${f}.json`).then((r) => {
     if (!r.ok) throw new Error(`Could not load ${f}`);
     return r.json();
   })));
-  setRef(a, l);
+  setRef(...tables);
 }
 
 const own = (o, k) => (k && Object.hasOwn(o, k) ? o[k] : null);
@@ -33,6 +35,14 @@ export function airline(code) {
   const l = own(airlines, code);
   if (l) return { icao: code, name: l[0], iata: l[1] };
   return own(byIata, code) ?? { icao: code, name: code, iata: '', unknown: true };
+}
+
+export const NO_ALLIANCE = 'No alliance';
+/** The alliance an airline belonged to on the day of the flight. Null if the flight has no airline. */
+export function allianceOf(f) {
+  if (!f.line) return null;
+  const spell = own(alliances, f.line.icao)?.find(([, from, to]) => f.date >= from && (!to || f.date <= to));
+  return spell ? spell[0] : NO_ALLIANCE;
 }
 
 const regions = new Intl.DisplayNames(['en'], { type: 'region' });

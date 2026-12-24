@@ -69,6 +69,16 @@ export function trend(list, year = null) {
   return slots;
 }
 
+/** Flights in each month of each year, newest year first, gaps filled. */
+export function months(list) {
+  if (!list.length) return [];
+  const ys = list.map((f) => +f.date.slice(0, 4));
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+  const rows = Array.from({ length: hi - lo + 1 }, (_, i) => ({ year: String(hi - i), cells: Array(12).fill(0) }));
+  for (const f of list) rows[hi - f.date.slice(0, 4)].cells[f.date.slice(5, 7) - 1]++;
+  return rows;
+}
+
 const BANDS = [
   ['Over 15 min early', -Infinity, -ON_TIME_MIN - 1],
   ['Within 15 min', -ON_TIME_MIN, ON_TIME_MIN],

@@ -2,6 +2,7 @@ import { h, icon, confirmDialog } from '../dom.js';
 import { num, hm, change, level } from '../format.js';
 import { timetable, clocks, utcLabel } from '../timetable.js';
 import { history } from '../stats.js';
+import { openFlights } from '../filter.js';
 import { countryName } from '../ref.js';
 import { backBar, panel, facts, wallTime } from './parts.js';
 import { pass } from './pass.js';
@@ -84,8 +85,7 @@ function historySection(app, f) {
   const rows = history(app.flights, f);
   if (!rows.length) return null;
   const upTo = f.status === 'flown';
-  const open = (x) => { app.filter = { q: '', airline: '', airport: '', year: '', ...x }; app.listShown = 0; app.go('flights'); };
-  return section('Your history', panel(h('ul', { class: 'history' }, rows.map((r) => h('li', {}, h('button', { type: 'button', class: 'rank', onclick: () => open(r.filter) },
+  return section('Your history', panel(h('ul', { class: 'history' }, rows.map((r) => h('li', {}, h('button', { type: 'button', class: 'rank', onclick: () => openFlights(app, r.filter) },
     h('span', {}, r.label), h('b', {}, upTo ? [num(r.then), h('small', {}, ` of ${num(r.all)}`)] : num(r.all)), h('i', { class: 'chevron', 'aria-hidden': 'true' })))))),
     h('p', { class: 'fine' }, upTo ? 'Which flight this was with each, out of all your flights so far.' : 'Flights you’ve taken so far with each.'));
 }

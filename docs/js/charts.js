@@ -1,5 +1,5 @@
 import { h, s } from './dom.js';
-import { num, compact } from './format.js';
+import { num, compact, plural, MONTHS } from './format.js';
 
 function niceStep(max, ticks = 3) {
   const raw = max / ticks;
@@ -59,6 +59,32 @@ export function columns({ slots, value, format, unit, label }) {
   };
   new ResizeObserver(draw).observe(box);
   return box;
+}
+
+/** A year to a row and a month to a square, darker for more. Tapping a square names it before it leads anywhere. */
+export function calendar({ rows, onopen, top = 6 }) {
+  const most = Math.max(...rows.flatMap((r) => r.cells));
+  const shade = (n) => `s${Math.ceil((n / most) * 4)}`;
+  const readout = h('div', { class: 'readout', role: 'status' }, h('span', {}, 'Tap a month to see its flights.'));
+  let on = null;
+  const pick = (button, r, i) => {
+    on?.setAttribute('aria-pressed', 'false');
+    on = button;
+    on.setAttribute('aria-pressed', 'true');
+    readout.replaceChildren(h('span', {}, h('b', {}, `${MONTHS[i]} ${r.year}`), plural(r.cells[i], 'flight')),
+      h('button', { type: 'button', class: 'btn small', onclick: () => onopen(`${r.year}-${String(i + 1).padStart(2, '0')}`) }, 'View flights'));
+  };
+  const row = (r) => h('tr', {}, h('th', { scope: 'row' }, r.year), r.cells.map((n, i) => {
+    if (!n) return h('td', {}, h('span', { 'aria-label': `${MONTHS[i]}: none` }));
+    const b = h('button', { type: 'button', class: shade(n), 'aria-pressed': 'false', 'aria-label': `${MONTHS[i]} ${r.year}: ${plural(n, 'flight')}`, onclick: () => pick(b, r, i) }, num(n));
+    return h('td', {}, b);
+  }));
+  const body = h('tbody', {}, rows.slice(0, top).map(row));
+  const more = rows.length > top && h('button', { type: 'button', class: 'more', onclick: () => { body.append(...rows.slice(top).map(row)); more.remove(); } }, `Show all ${num(rows.length)} years`);
+  // Legend: each shade with the counts it stands for.
+  const range = [1, 2, 3, 4].map((q) => [Math.floor((q - 1) * most / 4) + 1, Math.floor(q * most / 4), q]).filter(([lo, hi]) => hi >= lo);
+  return h('div', {}, h('table', { class: 'calendar' }, h('thead', {}, h('tr', {}, h('td', {}), MONTHS.map((m) => h('th', { scope: 'col', 'aria-label': m }, m[0])))), body), more, readout,
+    h('ul', { class: 'legend squares' }, range.map(([lo, hi, q]) => h('li', {}, h('i', { class: `s${q}` }), lo === hi ? num(lo) : `${num(lo)}–${num(hi)}`)), h('li', {}, 'flights in a month')));
 }
 
 /** Ranked bars. Rows link somewhere if `href` or `onpick` is given; the tail opens on demand. */

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseCsv } from '../docs/js/csv.js';
-import { setRef, airport, airline } from '../docs/js/ref.js';
+import { setRef, airport, airline, allianceOf } from '../docs/js/ref.js';
 import { wallToUtc, countdown, normalizeWall, normalizeDate, minutesBetween, dayShift } from '../docs/js/time.js';
 import { distanceKm, centreLongitude } from '../docs/js/geo.js';
 import { derive } from '../docs/js/flight.js';
@@ -14,11 +14,13 @@ import * as stats from '../docs/js/stats.js';
 import { readSeat } from '../docs/js/seat.js';
 import { timetable, clocks, utcLabel } from '../docs/js/timetable.js';
 import { change, level } from '../docs/js/format.js';
+import { milestones, moonTrip } from '../docs/js/milestones.js';
+import { blankFilter, matches } from '../docs/js/filter.js';
 import { machineLines } from '../docs/js/yearcard.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
-setRef(json('airports.json'), json('airlines.json'));
+setRef(json('airports.json'), json('airlines.json'), json('alliances.json'));
 const NOW = Date.UTC(2026, 11, 24);
 let n = 0;
 const id = () => `id${n++}`;
@@ -260,6 +262,68 @@ test('year card: two lines of 36 characters, whatever the totals', () => {
   const [a, b] = machineLines('2023', t, ['TPE', 'NRT', 'HKG', 'LHR', 'CDG', 'SFO', 'JFK', 'SIN'], '1,234,567 km');
   assert.equal(a, 'P<2023<<TPE<NRT<HKG<LHR<CDG<SFO<JFK<');
   assert.equal(b, '1234FLIGHTS<1234567KM<120COUNTRIES<<');
+});
+
+test('milestones: the flight that passed each mark, and what is next', () => {
+  const list = stats.flown(importAll(SAMPLE).records.map((r) => derive(r, NOW)));
+  const m = milestones(list, 'km');
+  assert.equal(Math.round(m.km), Math.round(stats.totals(list).km));
+  const when = Object.fromEntries(m.reached.map((r) => [r.label, r.f.code]));
+  const order = [...list].sort((a, b) => a.sort - b.sort);
+  assert.equal(when['First flight'], order[0].code);
+  assert.equal(when['10 flights'], order[9].code);
+  let km = 0;
+  assert.equal(when['Once around the Earth'], order.find((f) => (km += f.km) >= 40075).code);
+  assert.deepEqual(m.next.map((n) => n.label), ['3 times around the Earth', '25 flights', '250 hours on board', '10 countries and regions', '25 airports']);
+  assert.equal(m.next[1].left, 1);
+  // Newest first.
+  assert.ok(m.reached.every((r, i) => !i || r.f.sort <= m.reached[i - 1].f.sort));
+  assert.deepEqual(milestones([], 'km').reached, []);
+});
+
+test('milestones: landing exactly on a mark, miles, and beyond the Moon', () => {
+  const f = (km, sort) => ({ km, sort, date: '2024-01-01', from: 'AAA', landed: 'BBB', duration: 60 });
+  assert.ok(milestones([f(10000, 1)], 'km').reached.some((r) => r.label === '10,000 km'));
+  assert.ok(!milestones([f(9999.9, 1)], 'km').reached.some((r) => r.label === '10,000 km'));
+  assert.ok(milestones([f(16093.44, 1)], 'mi').reached.some((r) => r.label === '10,000 mi'));
+  const far = milestones([f(800000, 1)], 'km');
+  assert.ok(far.reached.some((r) => r.label === 'To the Moon and back'));
+  assert.ok(far.next.some((n) => n.kind === 'km' && n.at > 800000));
+  assert.deepEqual([0, 192200, 384400, 768800].map((km) => { const t = moonTrip(km); return [t.leg, t.along, t.back]; }), [[0, 0, false], [0, 0.5, false], [1, 0, true], [2, 0, false]]);
+});
+
+test('months, quick groups and countries', () => {
+  const all = importAll(SAMPLE).records.map((r) => derive(r, NOW));
+  const list = stats.flown(all);
+  const rows = stats.months(list);
+  assert.deepEqual(rows.map((r) => [r.year, r.cells.reduce((a, b) => a + b)]), [['2026', 2], ['2025', 2], ['2024', 5], ['2023', 9], ['2022', 6]]);
+  assert.deepEqual(rows[4].cells.slice(0, 7), [0, 0, 2, 0, 0, 4, 0]);
+  assert.deepEqual(stats.months([list[0], list.at(-1)]).map((r) => r.year), ['2026', '2025', '2024', '2023', '2022']); // gaps stay
+  const count = (x) => all.filter((f) => matches(f, { ...blankFilter(), ...x })).length;
+  const upcoming = all.filter((f) => f.status === 'upcoming').length;
+  assert.deepEqual([count({}), count({ when: 'upcoming' }), count({ when: 'past' })], [26, upcoming, 26 - upcoming]);
+  assert.equal(count({ when: 'delayed' }), stats.punctuality(list).late);
+  assert.ok(all.filter((f) => f.status === 'canceled').every((f) => matches(f, { ...blankFilter(), when: 'past' })));
+  assert.equal(count({ month: '2023-05' }), 2);
+  const countries = stats.rank(list, (f) => [f.fromAp?.country, f.landedAp?.country]);
+  assert.equal(countries.length, stats.totals(list).countries.length);
+});
+
+test('alliances go by the day of the flight', () => {
+  const on = (icao, date) => allianceOf({ line: { icao }, date });
+  assert.deepEqual([on('SAS', '2024-08-31'), on('SAS', '2024-09-01')], ['Star Alliance', 'SkyTeam']);
+  assert.deepEqual([on('ITY', '2025-02-03'), on('ITY', '2025-06-01'), on('ITY', '2026-04-01')], ['SkyTeam', 'No alliance', 'Star Alliance']);
+  assert.deepEqual([on('AAR', '2026-12-16'), on('AAR', '2026-12-17')], ['Star Alliance', 'No alliance']);
+  assert.deepEqual([on('SJX', '2024-01-01'), allianceOf({ line: null, date: '2024-01-01' })], ['No alliance', null]);
+  // The table itself: real airlines, dates in order, no overlaps.
+  const lines = json('airlines.json');
+  for (const [code, spells] of Object.entries(json('alliances.json').members)) {
+    assert.ok(lines[code], code);
+    spells.forEach(([name, from, to], i) => {
+      assert.ok(['Star Alliance', 'oneworld', 'SkyTeam'].includes(name) && /^\d{4}-\d\d-\d\d$/.test(from) && (to ? to > from : i === spells.length - 1), code);
+      if (i) assert.ok(spells[i - 1][2] < from, code);
+    });
+  }
 });
 
 test('history counts up to a flight and in all', () => {

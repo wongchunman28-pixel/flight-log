@@ -1,11 +1,13 @@
 import { h } from '../dom.js';
 import * as st from '../stats.js';
-import { columns, ranking, shares, tableView } from '../charts.js';
-import { airport, countryName } from '../ref.js';
-import { num, inUnits, distance, duration, delayText, plural, shortDate } from '../format.js';
+import { calendar, columns, ranking, shares, tableView } from '../charts.js';
+import { airport, allianceOf, countryName } from '../ref.js';
+import { num, MONTHS, inUnits, distance, duration, delayText, plural, shortDate } from '../format.js';
 import { EARTH_KM, MOON_KM } from '../geo.js';
 import { yearPicker, facts, panel, head } from './parts.js';
 import { yearLink } from './year.js';
+import { moonLink } from './milestones.js';
+import { openFlights } from '../filter.js';
 
 let metric = 'count';
 
@@ -14,7 +16,7 @@ export function stats(app) {
   if (!years.length) return h('div', { class: 'page' }, h('header', { class: 'head' }, h('h1', {}, 'Stats')), h('p', { class: 'none' }, 'Stats appear once you have at least one flight that has departed.'), h('div', { class: 'stack' }, h('a', { class: 'btn primary', href: '#import' }, 'Import from Flighty')));
   const chips = yearPicker(app, years);
   const list = st.flown(app.flights, app.year);
-  const find = (x) => { app.filter = { q: '', airline: '', airport: '', year: app.year ?? '', ...x }; app.listShown = 0; app.go('flights'); };
+  const find = (x) => openFlights(app, { year: app.year ?? '', ...x });
   const section = (title, ...body) => h('section', {}, h('h2', {}, title), panel(body));
   const flights = (r) => plural(r.count, 'flight');
 
@@ -22,15 +24,19 @@ export function stats(app) {
     head('Stats'), chips,
     h('div', { class: 'page' },
       trendSection(app, list, section),
+      !app.year && monthsSection(app, list, section),
       section('Airports', ranking({ rows: st.rank(list, (f) => [f.from, f.landed]), name: (r) => r.key, sub: (r) => airport(r.key)?.city, value: (r) => r.count, format: flights, onpick: (r) => find({ airport: r.key }) }),
         h('p', { class: 'fine' }, 'Flights that left from or landed at each airport.')),
+      section('Countries and regions', ranking({ rows: st.rank(list, (f) => [f.fromAp?.country, f.landedAp?.country]), name: (r) => countryName(r.key), value: (r) => r.count, format: flights, onpick: (r) => find({ country: r.key }) }),
+        h('p', { class: 'fine' }, 'Flights that left from or landed in each.')),
       section('Airlines', ranking({ rows: st.rank(list, (f) => f.airline), name: (r) => list.find((f) => f.airline === r.key).line.name, value: (r) => r.count, format: flights, onpick: (r) => find({ airline: r.key }) })),
+      allianceSection(list, section, find),
       section('Routes', ranking({ rows: st.rank(list, st.routeKey), value: (r) => r.count, format: flights, onpick: (r) => find({ q: r.key.replace('–', ' ') }) }), h('p', { class: 'fine' }, 'Both directions together.')),
       aircraftSection(list, section, flights, find),
       punctualitySection(list, section),
       seatSection(list, section),
       splitSection(list, section),
-      milestoneSection(app, list, section), yearLink(app)));
+      recordSection(app, list, section), moonLink(app), yearLink(app)));
 }
 
 function trendSection(app, list, section) {
@@ -50,6 +56,20 @@ function trendSection(app, list, section) {
   draw();
   return section(app.year ? `${app.year} by month` : 'Year by year', h('div', { class: 'segmented', role: 'group', 'aria-label': 'Measure' }, buttons), chart,
     tableView([app.year ? 'Month' : 'Year', 'Flights', app.units, 'Hours'], slots.map((x) => [x.label, num(x.count), num(inUnits(x.km, app.units)), num(x.minutes / 60)])));
+}
+
+function monthsSection(app, list, section) {
+  const rows = st.months(list);
+  return section('Month by month', calendar({ rows, onopen: (month) => openFlights(app, { month }) }),
+    tableView(['Year', ...MONTHS.map((m) => m.slice(0, 3))], rows.map((r) => [r.year, ...r.cells.map(num)])));
+}
+
+function allianceSection(list, section, find) {
+  const rows = st.rank(list, allianceOf);
+  if (!rows.length) return null;
+  const n = rows.reduce((t, r) => t + r.count, 0);
+  return section('Alliances', ranking({ rows, name: (r) => r.key, value: (r) => r.count, format: (r) => `${plural(r.count, 'flight')}, ${Math.round((r.count / n) * 100)}%`, onpick: (r) => find({ alliance: r.key }) }),
+    h('p', { class: 'fine' }, 'By the airline’s alliance on the day you flew.'));
 }
 
 function aircraftSection(list, section, flights, find) {
@@ -103,12 +123,12 @@ function splitSection(list, section) {
   return parts.length ? section('On board', parts) : null;
 }
 
-function milestoneSection(app, list, section) {
+function recordSection(app, list, section) {
   const r = st.records(list);
   const t = st.totals(list);
   const link = (f, main) => f && h('a', { href: `#flight-${encodeURIComponent(f.id)}` }, main);
   const leg = (f) => `${f.code}, ${f.from} to ${f.landed}\n${shortDate(f.date)}`;
-  return section('Milestones', facts([
+  return section('Records', facts([
     ['Around the Earth', `${(t.km / EARTH_KM).toFixed(1)} times`],
     ['To the Moon', `${((t.km / MOON_KM) * 100).toFixed(0)}% of the way`],
     ['Longest distance', r.longest && link(r.longest, distance(r.longest.km, app.units)), r.longest && leg(r.longest)],

@@ -1,6 +1,8 @@
-import { h } from '../dom.js';
+import { h, icon } from '../dom.js';
 import { strip, head } from './parts.js';
-import { plural } from '../format.js';
+import { plural, MONTHS } from '../format.js';
+import { countryName } from '../ref.js';
+import { blankFilter, matches, WHEN } from '../filter.js';
 
 const PAGE = 60;
 const haystacks = new WeakMap();
@@ -29,14 +31,18 @@ export function flights(app) {
   const results = h('div', { class: 'results' });
   const count = h('p', { class: 'fine', role: 'status' });
 
+  const carried = h('div', { class: 'carried' });
+  const tabs = Object.fromEntries(Object.entries(WHEN).map(([k, label]) => [k, h('button', { type: 'button', onclick: () => { filter.when = k; app.listShown = 0; show(); } }, label)]));
+
   const show = () => {
     const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = app.flights.filter((f) => (!filter.airline || f.airline === filter.airline)
-      && (!filter.airport || [f.from, f.to, f.landed].includes(filter.airport))
-      && (!filter.year || f.date.startsWith(filter.year))
-      && words.every((w) => haystack(f).includes(w)));
-    const active = words.length || filter.airline || filter.airport || filter.year;
+    const list = app.flights.filter((f) => matches(f, filter) && words.every((w) => haystack(f).includes(w)));
+    const active = words.length || Object.entries(blankFilter()).some(([k, v]) => k !== 'q' && filter[k] !== v);
     count.replaceChildren(active ? `${plural(list.length, 'flight')} found. ` : '', active ? h('button', { type: 'button', class: 'link', onclick: clear }, 'Clear filters') : '');
+    for (const [k, b] of Object.entries(tabs)) b.setAttribute('aria-pressed', String(k === filter.when));
+    // Conditions that came from another page and have no menu here.
+    carried.replaceChildren(...[['month', (v) => `${MONTHS[v.slice(5) - 1]} ${v.slice(0, 4)}`], ['country', countryName], ['alliance', (v) => v]].filter(([k]) => filter[k])
+      .map(([k, name]) => h('button', { type: 'button', class: 'btn small', 'aria-label': `Remove filter ${name(filter[k])}`, onclick: () => { filter[k] = ''; app.listShown = 0; show(); } }, name(filter[k]), icon('close'))));
     results.replaceChildren();
     if (!list.length) results.append(h('p', { class: 'none' }, app.flights.length ? 'No flights match. Try fewer words or clear the filters.' : 'No flights yet. Import your Flighty file or add one by hand.'));
 
@@ -69,7 +75,7 @@ export function flights(app) {
   search.addEventListener('input', () => { filter.q = search.value; app.listShown = 0; clearTimeout(wait); wait = setTimeout(show, 120); });
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') search.blur(); });
   const select = (key, all, options) => {
-    const el = h('select', { 'aria-label': key, onchange: () => { filter[key] = el.value; app.listShown = 0; el.classList.toggle('on', !!el.value); show(); } }, h('option', { value: '' }, all), options.map(([v, t]) => h('option', { value: v }, t)));
+    const el = h('select', { 'aria-label': key, onchange: () => { filter[key] = el.value; if (key === 'year') filter.month = ''; app.listShown = 0; el.classList.toggle('on', !!el.value); show(); } }, h('option', { value: '' }, all), options.map(([v, t]) => h('option', { value: v }, t)));
     el.value = filter[key];
     if (el.value !== filter[key]) { filter[key] = ''; el.value = ''; }
     el.classList.toggle('on', !!el.value);
@@ -82,12 +88,12 @@ export function flights(app) {
     select('airport', 'Airport', [...airports].sort(byText)),
   ];
   function clear() {
-    Object.assign(filter, { q: '', airline: '', airport: '', year: '' });
+    Object.assign(filter, blankFilter());
     search.value = '';
     for (const c of controls) { c.value = ''; c.classList.remove('on'); }
     app.listShown = 0;
     show();
   }
   show();
-  return h('div', {}, head('Flights'), h('div', { class: 'page' }, h('div', { class: 'filters' }, search, controls), count, results));
+  return h('div', {}, head('Flights'), h('div', { class: 'page' }, h('div', { class: 'filters' }, search, h('div', { class: 'segmented when', role: 'group', 'aria-label': 'Show' }, Object.values(tabs)), controls), carried, count, results));
 }

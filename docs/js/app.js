@@ -11,9 +11,12 @@ import { edit } from './views/edit.js';
 import { importer } from './views/importer.js';
 import { settings } from './views/settings.js';
 import { year } from './views/year.js';
+import { map } from './views/map.js';
+import { milestones } from './views/milestones.js';
+import { blankFilter } from './filter.js';
 
 const TABS = ['overview', 'flights', 'stats'];
-const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year };
+const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year, map, milestones };
 const WITH_ID = ['flight', 'edit', 'year'];
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
@@ -30,7 +33,7 @@ const app = {
   changedAt: null,
   backupAt: null,
   year: null, // shared by Overview and Stats; null is all time
-  filter: { q: '', airline: '', airport: '', year: '' },
+  filter: blankFilter(),
   listShown: 0,
   needsInstall: ios && !installed,
 
@@ -68,7 +71,7 @@ const app = {
   async replaceAll(records, units) {
     const at = Date.now();
     await store.replaceAll(records, units, at);
-    Object.assign(app, { records, units, changedAt: at, backupAt: records.length ? at : null, year: null, filter: { q: '', airline: '', airport: '', year: '' } });
+    Object.assign(app, { records, units, changedAt: at, backupAt: records.length ? at : null, year: null, filter: blankFilter() });
     rederive();
   },
 };

@@ -1,0 +1,26 @@
+{
+"checked": "2026-12-24",
+"members": {
+"ACA": [["Star Alliance", "1997-05-14"]], "DLH": [["Star Alliance", "1997-05-14"]], "THA": [["Star Alliance", "1997-05-14"]], "UAL": [["Star Alliance", "1997-05-14"]],
+"SAS": [["Star Alliance", "1997-05-14", "2024-08-31"], ["SkyTeam", "2024-09-01"]],
+"ANZ": [["Star Alliance", "1999-05-03"]], "ANA": [["Star Alliance", "1999-10-15"]], "AUA": [["Star Alliance", "2000-03-26"]], "SIA": [["Star Alliance", "2000-04-01"]],
+"AAR": [["Star Alliance", "2003-03-28", "2026-12-16"]], "LOT": [["Star Alliance", "2003-10-26"]], "CTN": [["Star Alliance", "2004-11-18"]], "TAP": [["Star Alliance", "2005-03-14"]],
+"SWR": [["Star Alliance", "2006-04-01"]], "SAA": [["Star Alliance", "2006-04-10"]], "CCA": [["Star Alliance", "2007-12-12"]], "THY": [["Star Alliance", "2008-04-01"]], "MSR": [["Star Alliance", "2008-07-11"]],
+"BEL": [["Star Alliance", "2009-12-09"]], "AEE": [["Star Alliance", "2010-06-30"]], "ETH": [["Star Alliance", "2011-12-13"]], "AVA": [["Star Alliance", "2012-06-21"]], "CMP": [["Star Alliance", "2012-06-21"]],
+"CSZ": [["Star Alliance", "2012-11-29"]], "EVA": [["Star Alliance", "2013-06-18"]], "AIC": [["Star Alliance", "2014-07-11"]],
+"ITY": [["SkyTeam", "2021-10-29", "2025-02-03"], ["Star Alliance", "2026-04-01"]],
+"ADR": [["Star Alliance", "2004-11-18", "2019-10-02"]], "COA": [["SkyTeam", "2004-09-13", "2009-10-24"], ["Star Alliance", "2009-10-27", "2012-03-03"]],
+"USA": [["Star Alliance", "2004-05-04", "2014-03-30"], ["oneworld", "2014-03-31", "2015-10-17"]], "TAM": [["Star Alliance", "2010-05-13", "2014-03-30"], ["oneworld", "2014-03-31", "2020-05-01"]],
+"CSH": [["Star Alliance", "2007-12-12", "2010-10-31"], ["SkyTeam", "2011-06-21"]],
+
+"AAL": [["oneworld", "1999-02-01"]], "BAW": [["oneworld", "1999-02-01"]], "CPA": [["oneworld", "1999-02-01"]], "QFA": [["oneworld", "1999-02-01"]], "FIN": [["oneworld", "1999-09-01"]], "IBE": [["oneworld", "1999-09-01"]],
+"JAL": [["oneworld", "2007-04-01"]], "RJA": [["oneworld", "2007-04-01"]], "HDA": [["oneworld", "2007-11-01", "2020-10-21"]], "MAS": [["oneworld", "2013-02-01"]], "QTR": [["oneworld", "2013-10-30"]], "ALK": [["oneworld", "2014-05-01"]],
+"RAM": [["oneworld", "2020-04-01"]], "ASA": [["oneworld", "2021-03-31"]], "FJI": [["oneworld", "2025-04-01"]], "OMA": [["oneworld", "2025-06-30"]], "HAL": [["oneworld", "2026-04-23"]],
+"LAN": [["oneworld", "2000-06-01", "2020-05-01"]], "SBI": [["oneworld", "2010-11-15", "2022-04-19"]], "BER": [["oneworld", "2012-03-20", "2017-10-28"]],
+
+"AFR": [["SkyTeam", "2000-06-22"]], "DAL": [["SkyTeam", "2000-06-22"]], "AMX": [["SkyTeam", "2000-06-22"]], "KAL": [["SkyTeam", "2000-06-22"]], "KLM": [["SkyTeam", "2004-09-13"]],
+"AEA": [["SkyTeam", "2007-09-04"]], "KQA": [["SkyTeam", "2007-09-04"]], "HVN": [["SkyTeam", "2010-06-10"]], "ROT": [["SkyTeam", "2010-06-25"]], "CES": [["SkyTeam", "2011-06-21"]], "CAL": [["SkyTeam", "2011-09-28"]],
+"SVA": [["SkyTeam", "2012-05-29"]], "MEA": [["SkyTeam", "2012-06-28"]], "ARG": [["SkyTeam", "2012-08-29"]], "CXA": [["SkyTeam", "2012-11-21"]], "GIA": [["SkyTeam", "2014-03-05"]], "VIR": [["SkyTeam", "2023-03-02"]],
+"CSN": [["SkyTeam", "2007-11-15", "2018-12-31"]], "CSA": [["SkyTeam", "2001-03-25", "2024-10-26"]], "AZA": [["SkyTeam", "2001-07-27", "2021-10-14"]], "AFL": [["SkyTeam", "2006-04-14", "2022-04-28"]], "NWA": [["SkyTeam", "2004-09-13", "2010-01-31"]]
+}
+}

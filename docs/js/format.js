@@ -27,6 +27,8 @@ export const change = (min) => (min === 0 ? 'On time' : `${hm(min)} ${min > 0 ? 
 /** Colour of a delay. The words beside it always say the same. */
 export const level = (min) => (min <= 0 ? 'good' : min <= 15 ? 'warn' : 'bad');
 
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 const day = (opts) => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }); return (d) => f.format(Date.parse(`${d}T00:00Z`)); };
 export const shortDate = day({ day: 'numeric', month: 'short', year: 'numeric' });
 export const dayMonth = day({ day: 'numeric', month: 'short' });

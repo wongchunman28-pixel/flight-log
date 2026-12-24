@@ -25,6 +25,10 @@ function append(el, children) {
 }
 
 const ICONS = {
+  map: 'M4 6.5 9.5 4l5 2.5L20 4v13.5L14.5 20l-5-2.5L4 20zM9.5 4v13.5M14.5 6.5V20',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9h13v-9H17',
   back: 'M14.5 5.5 8 12l6.5 6.5',
   edit: 'M5 19l1-4L16 5l3 3L9 18z',

@@ -24,6 +24,8 @@ Plain HTML, CSS and JavaScript modules in `docs/`, with no build step.
 | `js/flight.js`, `js/timetable.js`, `js/time.js`, `js/geo.js` | Durations, delays and distances from local airport times |
 | `js/stats.js` | Every number on Overview, Stats and the year in review |
 | `js/globe.js`, `js/map.js`, `js/charts.js`, `js/yearcard.js`, `js/views/` | What you see. The year card is a picture, so that sharing it needs no server |
+| `js/milestones.js`, `js/filter.js` | Which flight passed each mark; which flights a list shows |
+| `js/worldmap.js` | The full-screen map |
 | `js/theme.js` | Light, dark or automatic |
 | `sw.js` | Offline copy |
 
@@ -40,6 +42,6 @@ node tests/fixture.mjs          # write a made-up export to tests/
 
 ## Sources
 
-Airports: [OurAirports](https://ourairports.com/data/) (public domain) and [mwgg/Airports](https://github.com/mwgg/Airports) (MIT), with [tz-lookup](https://www.npmjs.com/package/tz-lookup) (CC0) for missing time zones. Airlines: [OpenFlights](https://openflights.org/data) (ODbL 1.0; `docs/data/airlines.json` is under the same licence). Maps and city lights: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Libraries: d3-geo, d3-array and topojson-client (ISC). Typeface: [Inter](https://github.com/rsms/inter) (OFL 1.1). Licence texts are beside the files.
+Airports: [OurAirports](https://ourairports.com/data/) (public domain) and [mwgg/Airports](https://github.com/mwgg/Airports) (MIT), with [tz-lookup](https://www.npmjs.com/package/tz-lookup) (CC0) for missing time zones. Airlines: [OpenFlights](https://openflights.org/data) (ODbL 1.0; `docs/data/airlines.json` is under the same licence). Alliances: `docs/data/alliances.json` is kept by hand, with the first and last day of each membership; add a line when an airline joins or leaves. Maps and city lights: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Libraries: d3-geo, d3-array and topojson-client (ISC). Typeface: [Inter](https://github.com/rsms/inter) (OFL 1.1). Licence texts are beside the files.
 
 Not affiliated with Flighty.
