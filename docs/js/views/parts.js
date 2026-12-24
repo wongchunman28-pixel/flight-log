@@ -19,9 +19,13 @@ export function status(f) {
   return null;
 }
 
-/** One flight as a strip: who and when on top, the leg below. */
-export function strip(f, units, href = `#flight-${encodeURIComponent(f.id)}`) {
-  const st = status(f);
+/**
+ * One flight as a strip: who and when on top, the leg below. The middle says the same thing all down
+ * a list: the distance, unless the flight never got there. With `news` it says how the flight went.
+ */
+export function strip(f, units, { href = `#flight-${encodeURIComponent(f.id)}`, news = false } = {}) {
+  let st = status(f);
+  if (!news && st?.[0] !== 'bad' && f.km != null) st = null;
   return h('a', { class: `strip ${f.status}`, href },
     h('span', { class: 'strip-top' }, h('b', {}, f.code || 'Flight'), h('span', {}, f.line?.name !== f.code ? f.line?.name : ''), h('time', { datetime: f.date }, shortDate(f.date))),
     h('span', { class: 'leg' },

@@ -59,7 +59,7 @@ export function flights(app) {
           group = h('div', { class: 'panel list' });
           end.before(h('h2', {}, name, h('small', {}, plural(list.filter((x) => groupOf(x) === name).length, 'flight'))), group);
         }
-        group.append(strip(f, app.units));
+        group.append(strip(f, app.units, { news: filter.when === 'delayed' }));
       }
       app.listShown = i;
       if (i >= list.length) watch.disconnect();

@@ -341,10 +341,14 @@ async function extras() {
   assert.equal(await page.locator('.strip').count(), 26);
 
   // Quick groups, alone and with a search.
+  // The middle of each strip is the distance, but for the flights that never got there.
+  const middles = () => page.locator('.strip .mid').allTextContents();
+  assert.deepEqual((await middles()).filter((t) => !/^[\d,]+ km$/.test(t)).sort(), ['Canceled', 'Diverted to LGW']);
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   assert.equal(await page.locator('.strip').count(), await page.locator('.strip.upcoming').count());
   await page.getByRole('button', { name: 'Delayed', exact: true }).click();
   const late = await page.locator('.strip').count();
+  assert.ok((await middles()).every((t) => / late$/.test(t)));
   await page.getByRole('searchbox').fill('eva');
   await page.waitForFunction((n) => document.querySelectorAll('.strip').length < n, late);
   assert.ok(await page.locator('.strip').count() > 0);
