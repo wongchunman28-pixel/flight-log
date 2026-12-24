@@ -52,6 +52,19 @@ async function main() {
   await page.getByRole('button', { name: 'All time' }).click();
   assert.match(await headline(page), /^65%\s+on time/);
 
+  // The globe turns with a sideways drag.
+  await go(page, 'overview', 'Flight log');
+  await page.waitForTimeout(900);
+  const picture = () => page.locator('.globe canvas').evaluate((c) => c.toDataURL().length + c.toDataURL().slice(-4000));
+  const before = await picture();
+  await page.mouse.move(300, 250);
+  await page.mouse.down();
+  await page.mouse.move(200, 255, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  assert.notEqual(await picture(), before);
+  await go(page, 'stats', 'Stats');
+
   // A ranking leads to its flights.
   await page.getByRole('button', { name: /^Cathay Pacific/ }).click();
   await page.getByText('4 flights found.').waitFor();
@@ -122,7 +135,10 @@ async function main() {
   await page.getByRole('searchbox').fill('1a br198');
   await page.getByText('1 flight found.').waitFor();
   await page.locator('.strip').first().click();
-  assert.match(await page.locator('.pass').innerText(), /Terminal\s+2\s+Gate\s+D9\s+Seat\s+1A\s+Window\s+Cabin\s+Economy/);
+  assert.match(await page.locator('.pass').innerText(), /6m late[\s\S]*Terminal\s+2\s+Gate\s+D9[\s\S]*12m early[\s\S]*Seat\s+1A\s+Window\s+Cabin\s+Economy/);
+  assert.match(await page.locator('.times').first().innerText(), /Gate out\s+08:50\s+08:56\s+6m late\s+Taxi out\s+15m\s+18m\s+\+3m\s+Take off/);
+  await page.getByRole('button', { name: /^TPE to NRT/ }).click();
+  await page.getByText('5 flights found.').waitFor();
 
   // Units.
   await go(page, 'settings', 'Settings');
@@ -178,9 +194,9 @@ async function upcoming() {
   await page.clock.runFor(61000);
   assert.equal(await page.getByRole('timer').getAttribute('aria-label'), '1 day, 49 minutes');
   await page.clock.fastForward((24 * 60 + 51) * 60000);
-  await page.locator('.lede', { hasText: 'BR 197' }).waitFor();
+  await page.locator('.pass', { hasText: 'BR 197' }).waitFor();
   await page.clock.fastForward(9 * 86400000);
-  await page.locator('.lede', { hasText: 'BR 11' }).waitFor();
+  await page.locator('.pass', { hasText: 'BR 11' }).waitFor();
   assert.match(await page.getByRole('timer').innerText(), /^\d+\s+days$/);
   await context.close();
   site.close();
@@ -219,8 +235,10 @@ async function layout() {
       await page.waitForTimeout(120);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
-      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .pass .ends b, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
+      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
       if (split.length) problems.push(`${hash} at ${width}px breaks a value across lines: ${split.join(', ')}`);
+      const spill = await page.evaluate(() => [...document.querySelectorAll('.panel, .pass')].filter((e) => [...e.querySelectorAll('td, th, dd, b, strong, small')].some((x) => x.offsetParent && x.getBoundingClientRect().right > e.getBoundingClientRect().right - 4)).map((e) => e.textContent.slice(0, 40)));
+      if (spill.length) problems.push(`${hash} at ${width}px spills out of its panel: ${spill.join(' | ')}`);
       if (over > 0) problems.push(`${hash} at ${width}px is ${over}px too wide`);
       if (small.length) problems.push(`${hash}: small targets ${small.join(', ')}`);
     }

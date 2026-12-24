@@ -21,6 +21,9 @@ function offsetAt(ms, tz) {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
 }
 
+/** Minutes ahead of UTC in a zone at an instant. */
+export const offsetMinutes = (ms, tz) => Math.round(offsetAt(ms, tz) / MIN);
+
 function wallAsUtc(wall) {
   const m = WALL.exec(wall ?? '');
   if (!m) return NaN;

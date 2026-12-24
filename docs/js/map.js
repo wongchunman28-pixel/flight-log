@@ -2,18 +2,21 @@
 import { h } from './dom.js';
 import { greatCircle, centreLongitude } from './geo.js';
 
-// Two coastlines: a light one for wide maps, a detailed one that is only fetched for close-ups.
-const coastlines = new Map();
-function coastline(detail) {
-  if (!coastlines.has(detail)) {
-    const entry = { land: null };
-    entry.ready = fetch(`data/land-${detail}.json`).then((r) => r.json()).then((t) => { entry.land = topojson.feature(t, t.objects.land); });
-    entry.ready.catch(() => coastlines.delete(detail));
-    coastlines.set(detail, entry);
+// Two outlines of the world: a light one for wide maps, a detailed one that is only fetched for close-ups.
+const outlines = new Map();
+export function atlas(detail) {
+  if (!outlines.has(detail)) {
+    const entry = { land: null, borders: null };
+    entry.ready = fetch(`data/countries-${detail}.json`).then((r) => r.json()).then((t) => {
+      entry.borders = topojson.mesh(t, t.objects.countries, (a, b) => a !== b);
+      entry.land = topojson.feature(t, t.objects.land);
+    });
+    entry.ready.catch(() => outlines.delete(detail));
+    outlines.set(detail, entry);
   }
-  return coastlines.get(detail);
+  return outlines.get(detail);
 }
-const night = matchMedia('(prefers-color-scheme: dark)');
+export const night = matchMedia('(prefers-color-scheme: dark)');
 
 /**
  * routes: [{ from, to, count }], each end { code, lat, lon }.
@@ -63,7 +66,7 @@ export function routeMap({ routes, label, min = 230, max = 380, single = false }
     g.fillRect(0, 0, w, H);
     const path = d3.geoPath(proj, g);
 
-    const coast = coastline(proj.scale() > w * 0.45 ? '50m' : '110m');
+    const coast = atlas(proj.scale() > w * 0.45 ? '50m' : '110m');
     const { land } = coast;
     if (!land) coast.ready.then(() => draw(true), () => {});
     if (land) {

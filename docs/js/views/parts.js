@@ -3,11 +3,12 @@ import { shortDate, clock, distance, delayText } from '../format.js';
 import { dayShift } from '../time.js';
 import { ON_TIME_MIN } from '../flight.js';
 
-const nextDay = (f) => {
-  if (!f.depWall || !f.arrWall) return null;
-  const d = dayShift(f.depWall, f.arrWall);
-  return d ? h('sup', { 'aria-label': `${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)} day` }, `${d > 0 ? '+' : '−'}${Math.abs(d)}`) : null;
-};
+/** Clock time, with the days since the flight's date if it isn't the same day. */
+export function wallTime(f, wall) {
+  if (!wall) return '';
+  const d = dayShift(f.date, wall);
+  return [clock(wall), d ? h('sup', { 'aria-label': `${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)} day` }, `${d > 0 ? '+' : '−'}${Math.abs(d)}`) : null];
+}
 
 export function status(f) {
   if (f.status === 'canceled') return ['bad', 'Canceled'];
@@ -26,9 +27,9 @@ export function strip(f, units, href = `#flight-${encodeURIComponent(f.id)}`) {
     h('span', { class: 'leg' },
       h('span', { class: 'ap' }, f.from), h('i', { class: 'line', 'aria-hidden': 'true' }), h('span', { class: 'ap' }, f.to)),
     h('span', { class: 'strip-times' },
-      h('span', {}, f.depWall ? clock(f.depWall) : ''),
+      h('span', {}, wallTime(f, f.depWall)),
       h('span', { class: st ? `mid ${st[0]}` : 'mid' }, st ? st[1] : f.km != null ? distance(f.km, units) : ''),
-      h('span', {}, f.arrWall ? clock(f.arrWall) : '', nextDay(f))));
+      h('span', {}, wallTime(f, f.arrWall))));
 }
 
 export function yearPicker(app, years) {

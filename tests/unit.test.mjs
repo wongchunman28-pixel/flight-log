@@ -12,6 +12,8 @@ import { readFlighty, planImport, pruneEdits } from '../docs/js/import.js';
 import { makeBackup, readBackup } from '../docs/js/store.js';
 import * as stats from '../docs/js/stats.js';
 import { readSeat } from '../docs/js/seat.js';
+import { timetable, clocks, utcLabel } from '../docs/js/timetable.js';
+import { change, level } from '../docs/js/format.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
@@ -206,6 +208,38 @@ test('countdown splits into days, hours and minutes', () => {
   assert.deepEqual(countdown((2 * 1440 + 3 * 60 + 4) * min + 59000), { days: 2, hours: 3, minutes: 4 });
   assert.deepEqual(countdown(1440 * min), { days: 1, hours: 0, minutes: 0 });
   assert.deepEqual(countdown(5000), { days: 0, hours: 0, minutes: 1 });
+});
+
+test('timetable: every event and stretch, against the schedule', () => {
+  const f = one(SAMPLE.find((r) => r['Flight Flighty ID'] === 'b01')); // TPE to SFO, 10 late out, 31 early in
+  const t = timetable(f);
+  const show = (rows) => rows.map((r) => [r.label, r.span ? r.sched : r.sched.slice(11), r.span ? r.actual : r.actual.slice(11), r.change]);
+  assert.deepEqual(show(t.departure), [['Gate out', '19:40', '19:50', 10], ['Taxi out', 15, 18, 3], ['Take off', '19:55', '20:08', 13], ['Airborne', 660, 618, -42]]);
+  assert.deepEqual(show(t.arrival), [['Landing', '14:55', '14:26', -29], ['Taxi in', 10, 8, -2], ['Gate in', '15:05', '14:34', -31]]);
+  assert.deepEqual([t.block.sched, t.block.actual, t.block.change], [685, 644, -41]);
+  assert.equal(t.taxiOut.actual + t.air.actual + t.taxiIn.actual, t.block.actual);
+  assert.deepEqual(clocks(f), { departure: 480, arrival: -480, difference: -960 });
+  assert.deepEqual([480, -480, 330, -210, 0].map(utcLabel), ['UTC+08:00', 'UTC−08:00', 'UTC+05:30', 'UTC−03:30', 'UTC+00:00']);
+});
+
+test('timetable: a diversion, a cancellation, bad and missing times are not compared', () => {
+  const pick = (id) => one(SAMPLE.find((r) => r['Flight Flighty ID'] === id));
+  const diverted = timetable(pick('c02'));
+  assert.equal(diverted.departure[0].change, 5);
+  assert.deepEqual(diverted.arrival.map((r) => r.change), [null, null, null]);
+  assert.deepEqual([diverted.air.sched, diverted.air.actual], [null, 280]);
+  assert.ok(timetable(pick('c04')).departure.every((r) => r.change === null && r.actual === null));
+  const bad = timetable(one({ ...SAMPLE[0], 'Gate Arrival (Actual)': '2022-03-03T13:15' }));
+  assert.ok([...bad.departure, ...bad.arrival].every((r) => r.change === null));
+  const bare = { 'Date': '2030-05-20', 'Airline': 'EVA', 'Flight': '11', 'From': 'TPE', 'To': 'LAX', 'Flight Flighty ID': 'n' };
+  assert.deepEqual([timetable(one(bare)).departure, timetable(one(bare)).arrival], [[], []]);
+  assert.deepEqual([change(0), change(-31), change(95), level(0), level(15), level(16)], ['On time', '31m early', '1h 35m late', 'good', 'warn', 'bad']);
+});
+
+test('history counts up to a flight and in all', () => {
+  const all = importAll(SAMPLE).records.map((r) => derive(r, NOW));
+  const f = all.find((x) => x.code === 'CX 251');
+  assert.deepEqual(stats.history(all, f).map((r) => [r.label, r.then, r.all]), [['Cathay Pacific', 2, 4], ['HKG', 2, 4], ['LHR', 1, 3], ['HKG to LHR', 1, 1], ['Airbus A350-1000', 1, 1], ['B-LXA', 1, 1]]);
 });
 
 test('trend fills years with no flights', () => {

@@ -134,6 +134,23 @@ export function seating(list) {
   };
 }
 
+/** Flights with the same airline, airports, route and aircraft: up to this one, and in all. */
+export function history(flights, f) {
+  const list = flown(flights);
+  const row = (label, same, filter) => {
+    const hits = label ? list.filter(same) : [];
+    return { label, then: hits.filter((x) => x.sort <= f.sort).length, all: hits.length, filter };
+  };
+  const visits = (code) => row(code, (x) => x.from === code || x.landed === code, { airport: code });
+  return [
+    row(f.airline && f.line.name, (x) => x.airline === f.airline, { airline: f.airline }),
+    visits(f.from), visits(f.landed),
+    row(`${f.from} to ${f.landed}`, (x) => x.from === f.from && x.landed === f.landed, { q: `${f.from}-${f.landed}` }),
+    row(f.aircraft, (x) => x.aircraft === f.aircraft, { q: f.aircraft }),
+    row(f.tail, (x) => x.tail === f.tail, { q: f.tail }),
+  ].filter((r) => r.all);
+}
+
 export function records(list) {
   const far = list.filter((f) => f.km > 0).sort((a, b) => b.km - a.km);
   const long = list.filter((f) => f.duration).sort((a, b) => b.duration - a.duration);

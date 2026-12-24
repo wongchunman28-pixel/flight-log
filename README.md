@@ -21,9 +21,9 @@ Plain HTML, CSS and JavaScript modules in `docs/`, with no build step.
 |---|---|
 | `js/csv.js`, `js/import.js` | Read a Flighty CSV by column name; work out what an import changes |
 | `js/store.js` | IndexedDB. Each record keeps Flighty's values and your edits apart, so an import never overwrites an edit or brings back a deleted flight |
-| `js/flight.js`, `js/time.js`, `js/geo.js` | Durations, delays and distances from local airport times |
+| `js/flight.js`, `js/timetable.js`, `js/time.js`, `js/geo.js` | Durations, delays and distances from local airport times |
 | `js/stats.js` | Every number on Overview and Stats |
-| `js/map.js`, `js/charts.js`, `js/views/` | What you see |
+| `js/globe.js`, `js/map.js`, `js/charts.js`, `js/views/` | What you see |
 | `sw.js` | Offline copy |
 
 After changing anything in `docs/`, run `node scripts/stamp-sw.mjs`, or phones won't notice the update.
@@ -35,10 +35,10 @@ node tests/server.cjs           # try it at http://127.0.0.1:8080/flight-log/
 node tests/fixture.mjs          # write a made-up export to tests/
 ```
 
-`scripts/build-data.mjs` rebuilds the airport and airline lists; its header says what to download first.
+`scripts/build-data.mjs` rebuilds the airport and airline lists; its header says what to download first. `scripts/build-map.mjs` does the same for the maps.
 
 ## Sources
 
-Airports: [OurAirports](https://ourairports.com/data/) (public domain) and [mwgg/Airports](https://github.com/mwgg/Airports) (MIT), with [tz-lookup](https://www.npmjs.com/package/tz-lookup) (CC0) for missing time zones. Airlines: [OpenFlights](https://openflights.org/data) (ODbL 1.0; `docs/data/airlines.json` is under the same licence). Map: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Libraries: d3-geo, d3-array and topojson-client (ISC). Typeface: [Inter](https://github.com/rsms/inter) (OFL 1.1). Licence texts are beside the files.
+Airports: [OurAirports](https://ourairports.com/data/) (public domain) and [mwgg/Airports](https://github.com/mwgg/Airports) (MIT), with [tz-lookup](https://www.npmjs.com/package/tz-lookup) (CC0) for missing time zones. Airlines: [OpenFlights](https://openflights.org/data) (ODbL 1.0; `docs/data/airlines.json` is under the same licence). Maps and city lights: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Libraries: d3-geo, d3-array and topojson-client (ISC). Typeface: [Inter](https://github.com/rsms/inter) (OFL 1.1). Licence texts are beside the files.
 
 Not affiliated with Flighty.

@@ -96,6 +96,7 @@ export function derive(rec, now = Date.now()) {
     arrDelay,
     depWall,
     arrWall,
+    utc,
     depUtc: depUtc ?? null,
     sort: depUtc ?? Date.parse(`${f.date}T12:00Z`),
     status: f.canceled ? 'canceled' : future ? 'upcoming' : 'flown',

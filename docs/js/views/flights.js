@@ -7,7 +7,7 @@ const haystacks = new WeakMap();
 function haystack(f) {
   let t = haystacks.get(f);
   if (!t) {
-    t = [f.code, f.code.replace(' ', ''), f.airline, f.number && `${f.airline ?? ''}${f.number}`, f.line?.name, f.from, f.to, f.divertedTo, f.fromAp?.city, f.toAp?.city, f.fromAp?.name, f.toAp?.name, f.landedAp?.city,
+    t = [f.code, f.code.replace(' ', ''), f.airline, f.number && `${f.airline ?? ''}${f.number}`, f.line?.name, `${f.from}-${f.landed}`, f.from, f.to, f.divertedTo, f.fromAp?.city, f.toAp?.city, f.fromAp?.name, f.toAp?.name, f.landedAp?.city,
       f.aircraft, f.tail, f.seat, f.cabin, f.reason, f.pnr, f.notes, f.date].filter(Boolean).join(' ').toLowerCase();
     haystacks.set(f, t);
   }

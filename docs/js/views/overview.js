@@ -1,6 +1,7 @@
 import { h, icon } from '../dom.js';
 import * as st from '../stats.js';
-import { routeMap, routesOf } from '../map.js';
+import { routesOf } from '../map.js';
+import { globe } from '../globe.js';
 import { num, distance, plural } from '../format.js';
 import { EARTH_KM } from '../geo.js';
 import { strip, yearPicker, installNote, panel, head } from './parts.js';
@@ -19,10 +20,9 @@ export function overview(app) {
 
   return h('div', {}, head('Flight log', settingsLink()), chips,
     h('div', { class: 'page' },
-      h('div', { class: 'hero' },
+      globe({ routes: routesOf(list), label: `Globe with ${plural(t.flights, 'flight')} between ${plural(t.airports, 'airport')}` },
         h('p', { class: 'headline' }, h('b', {}, num(t.flights)), t.flights === 1 ? 'flight' : 'flights'),
         h('div', { class: 'aside' }, h('b', {}, distance(t.km, app.units)), h('span', {}, `${(t.km / EARTH_KM).toFixed(1)} times around the Earth`))),
-      routeMap({ routes: routesOf(list), label: `Map of ${plural(t.flights, 'flight')} between ${plural(t.airports, 'airport')}`, min: 250 }),
       h('dl', { class: 'panel figures' }, figure('On board', num(t.minutes / 60), 'h'), figure('Airports', num(t.airports)), figure('Countries & regions', num(t.countries.length))),
       gaps.length > 0 && h('p', { class: 'fine' }, `Not counted: ${gaps.join(' and ')}.`),
       app.needsBackup && h('p', { class: 'fine' }, app.backupAt ? 'You’ve made changes since your last backup. ' : 'You haven’t made a backup yet. ', h('a', { href: '#settings' }, 'Back up')),
@@ -33,7 +33,7 @@ export function overview(app) {
 function empty(app) {
   return h('div', {}, head('Flight log', settingsLink()),
     h('div', { class: 'page' },
-      routeMap({ routes: [], label: 'World map with no routes yet', min: 200 }),
+      globe({ routes: [], label: 'Globe with no routes yet' }),
       h('p', { class: 'headline small' }, 'Bring in your flights'),
       app.needsInstall && installNote(),
       h('div', { class: 'stack' }, panel(h('ol', { class: 'steps' },

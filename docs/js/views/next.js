@@ -1,8 +1,8 @@
 import { h } from '../dom.js';
-import { longDate, plural, num, duration } from '../format.js';
+import { plural, num, duration } from '../format.js';
 import { countdown, dayShift, today } from '../time.js';
-import { backBar, panel, strip } from './parts.js';
-import { pass, wallTime } from './pass.js';
+import { backBar, panel, strip, wallTime } from './parts.js';
+import { pass } from './pass.js';
 
 export function next(app) {
   const [f, ...later] = app.flights.filter((x) => x.status === 'upcoming').reverse();
@@ -18,9 +18,8 @@ export function next(app) {
 
   return h('div', {}, backBar(app, 'overview'), h('div', { class: 'page' },
     h('h1', {}, 'Next flight'),
-    h('p', { class: 'lede' }, [f.code, f.line && f.line.name !== f.code && f.line.name, longDate(f.date)].filter(Boolean).join(', ')),
     f.issues.map((i) => h('p', { class: 'note' }, i)),
-    timer(app, f), pass(f),
+    timer(app, f), pass(f, app.units, 'h2'),
     stages.length > 0 && h('section', {}, h('h2', {}, 'Schedule'), panel(h('ol', { class: 'timeline' }, stages.map(([label, wall, where]) => h('li', {}, h('time', {}, wallTime(f, wall)), h('span', {}, label, where && h('small', {}, where)))))),
       h('p', { class: 'fine' }, `Local time at each airport.${f.duration ? ` ${duration(f.duration)} in all.` : ''} These are the times you imported or typed in, not live ones, so check with the airline before you leave.`)),
     h('div', { class: 'stack' }, h('a', { class: 'btn', href: `#flight-${encodeURIComponent(f.id)}` }, 'All details')),

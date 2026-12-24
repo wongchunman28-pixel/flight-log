@@ -18,8 +18,17 @@ export function delayText(min) {
   return `${duration(m)} ${m > 0 ? 'late' : 'early'}`;
 }
 
+/** Tight form for tables: 2h 31m. */
+export function hm(min) {
+  const m = Math.round(Math.abs(min));
+  return m >= 60 ? `${num(Math.floor(m / 60))}h ${m % 60}m` : `${m}m`;
+}
+export const change = (min) => (min === 0 ? 'On time' : `${hm(min)} ${min > 0 ? 'late' : 'early'}`);
+/** Colour of a delay. The words beside it always say the same. */
+export const level = (min) => (min <= 0 ? 'good' : min <= 15 ? 'warn' : 'bad');
+
 const day = (opts) => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }); return (d) => f.format(Date.parse(`${d}T00:00Z`)); };
 export const shortDate = day({ day: 'numeric', month: 'short', year: 'numeric' });
-export const longDate = day({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const weekday = day({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 export const clock = (wall) => wall.slice(11, 16);
 export const stamp = (ms) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms);
