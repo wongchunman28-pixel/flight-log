@@ -221,7 +221,7 @@ test('timetable: every event and stretch, against the schedule', () => {
   assert.deepEqual(show(t.arrival), [['Landing', '14:55', '14:26', -29], ['Taxi in', 10, 8, -2], ['Gate in', '15:05', '14:34', -31]]);
   assert.deepEqual([t.block.sched, t.block.actual, t.block.change], [685, 644, -41]);
   assert.equal(t.taxiOut.actual + t.air.actual + t.taxiIn.actual, t.block.actual);
-  assert.deepEqual(clocks(f), { departure: 480, arrival: -480, difference: -960 });
+  assert.deepEqual(clocks(f), { departure: 480, arrival: -480, planned: -480 });
   assert.deepEqual([480, -480, 330, -210, 0].map(utcLabel), ['UTC+08:00', 'UTC−08:00', 'UTC+05:30', 'UTC−03:30', 'UTC+00:00']);
 });
 
@@ -307,6 +307,21 @@ test('months, quick groups and countries', () => {
   assert.equal(count({ month: '2023-05' }), 2);
   const countries = stats.rank(list, (f) => [f.fromAp?.country, f.landedAp?.country]);
   assert.equal(countries.length, stats.totals(list).countries.length);
+});
+
+test('airports are named by the city they serve', () => {
+  assert.deepEqual(['NRT', 'HND', 'TPE', 'TSA', 'HKG', 'LHR', 'FUK', 'DEN', 'BOO'].map((c) => airport(c).place),
+    ['Tokyo (Narita)', 'Tokyo (Haneda)', 'Taipei (Taoyuan)', 'Taipei (Songshan)', 'Hong Kong', 'London (Heathrow)', 'Fukuoka', 'Denver', 'Bodø']);
+  for (const [code, a] of Object.entries(json('airports.json'))) if (a[6]) assert.ok(a[6].length <= 60 && !/\(\)|undefined|\(\s/.test(a[6]), `${code} ${a[6]}`);
+});
+
+test('Flighty’s capitals become words, without counting as an edit', () => {
+  const raw = { ...SAMPLE[0], 'Seat Type': 'WINDOW', 'Cabin Class': 'PREMIUM_ECONOMY', 'Flight Reason': 'LEISURE' };
+  const rec = importAll([raw]).records[0];
+  const f = derive(rec, NOW);
+  assert.deepEqual([f.seatType, f.cabin, f.reason, f.seat], ['Window', 'Premium Economy', 'Leisure', '23K']);
+  assert.deepEqual(pruneEdits(rec.imported, { seatType: 'Window', cabin: 'Premium Economy', reason: 'Business' }), { reason: 'Business' });
+  assert.equal(derive({ id: 'x', imported: { ...rec.imported, cabin: 'My own words' }, edits: {}, deleted: false }, NOW).cabin, 'My own words');
 });
 
 test('alliances go by the day of the flight', () => {

@@ -11,8 +11,15 @@ export const ON_TIME_MIN = 15;
 const MAX_FLIGHT_MIN = 24 * 60;
 const MAX_DELAY_MIN = 72 * 60;
 
+/** Flighty writes some choices as PREMIUM_ECONOMY; these read as the form's own words do. */
+export function readable(f) {
+  const out = { ...f };
+  for (const k of ['seatType', 'cabin', 'reason']) if (/^[A-Z][A-Z_ ]+$/.test(out[k] ?? '')) out[k] = out[k].toLowerCase().replaceAll('_', ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  return out;
+}
+
 /** Imported values with the owner's own edits on top. */
-export const merged = (rec) => ({ ...rec.imported, ...rec.edits });
+export const merged = (rec) => readable({ ...rec.imported, ...rec.edits });
 
 export const naturalKey = (f) => [f.date, f.airline, f.number, f.from, f.to].map((v) => v ?? '').join('|');
 

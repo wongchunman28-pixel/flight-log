@@ -2,7 +2,7 @@
 import { parseCsv } from './csv.js';
 import { airport, airline } from './ref.js';
 import { normalizeWall, normalizeDate } from './time.js';
-import { TIME_FIELDS, naturalKey, merged } from './flight.js';
+import { TIME_FIELDS, naturalKey, merged, readable } from './flight.js';
 
 const COLUMNS = {
   'Date': 'date',
@@ -116,7 +116,8 @@ const same = (a, b) => {
 /** Drop edits that say the same as the imported value. */
 export function pruneEdits(imported, edits) {
   if (!imported) return edits;
-  return Object.fromEntries(Object.entries(edits).filter(([k, v]) => (v ?? null) !== (imported[k] ?? null)));
+  const was = readable(imported);
+  return Object.fromEntries(Object.entries(readable(edits)).filter(([k, v]) => (v ?? null) !== (was[k] ?? null)));
 }
 
 /**

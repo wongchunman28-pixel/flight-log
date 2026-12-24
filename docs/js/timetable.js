@@ -37,8 +37,7 @@ export function clocks(f) {
   const dep = first('gateOutActual', 'gateOutSched', 'takeoffActual', 'takeoffSched') ?? noon;
   const arr = first('gateInActual', 'gateInSched', 'landingActual', 'landingSched') ?? dep;
   const at = (ap, ms) => (ap?.tz ? offsetMinutes(ms, ap.tz) : null);
-  const [from, to] = [at(f.fromAp, dep), at(f.landedAp, dep)];
-  return { departure: from, arrival: at(f.landedAp, arr), difference: from == null || to == null ? null : to - from };
+  return { departure: at(f.fromAp, dep), arrival: at(f.landedAp, arr), planned: at(f.toAp, arr) };
 }
 
 export const utcLabel = (min) => `UTC${min < 0 ? '−' : '+'}${String(Math.floor(Math.abs(min) / 60)).padStart(2, '0')}:${String(Math.abs(min) % 60).padStart(2, '0')}`;

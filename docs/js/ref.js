@@ -25,8 +25,8 @@ const own = (o, k) => (k && Object.hasOwn(o, k) ? o[k] : null);
 export function airport(code) {
   const a = own(airports, code);
   if (!a) return null;
-  const [name, city, country, lat, lon, tz] = a;
-  return { code, name, city: city || name, country, lat, lon, tz };
+  const [name, city, country, lat, lon, tz, place] = a;
+  return { code, name, city: city || name, place: place || city || name, country, lat, lon, tz }; // place: “Tokyo (Narita)”
 }
 
 /** Accepts an ICAO code (what Flighty exports) or an IATA code. */

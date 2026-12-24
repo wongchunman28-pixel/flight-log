@@ -40,7 +40,7 @@ for (const r of oa.slice(1)) {
   if (!/^[A-Z0-9]{3}$/.test(iata ?? '')) continue;
   const score = (rank[r[col.type]] ?? 0) + (r[col.scheduled_service] === 'yes' ? 10 : 0);
   if ((best.get(iata)?.score ?? -99) >= score) continue;
-  best.set(iata, { score, name: r[col.name], city: r[col.municipality], country: r[col.iso_country], lat: +r[col.latitude_deg], lon: +r[col.longitude_deg] });
+  best.set(iata, { score, served: r[col.scheduled_service] === 'yes', name: r[col.name], city: r[col.municipality], country: r[col.iso_country], lat: +r[col.latitude_deg], lon: +r[col.longitude_deg] });
 }
 const mwgg = new Map();
 for (const a of Object.values(JSON.parse(read('mwgg.json')))) {
@@ -51,6 +51,22 @@ for (const [iata, a] of mwgg) {
 }
 // Both sources are approximate near borders; these are known corrections to mwgg.
 const TZ_FIX = { LSF: 'America/New_York', IXH: 'Asia/Kolkata' };
+// How an airport is written under its code: the city it serves, then its own name if that says more.
+// The sources give the town an airport stands in (Narita for Tokyo), so the main ones are set by hand.
+const PLACES = JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8'));
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[ıøłđ]/g, (c) => ({ ı: 'i', ø: 'o', ł: 'l', đ: 'd' })[c]).replace(/['’.]/g, '');
+function place(iata, a, city) {
+  if (PLACES[iata]) return PLACES[iata];
+  const town = city.split(/[,/]/)[0].trim();
+  if (!a.served || !town) return town;
+  const known = new Set(plain(town).split(/[^a-z0-9]+/));
+  const own = a.name.split(' / ')[0].replace(/\(.*?\)|".*?"/g, '').replace(/\b(International|Intl|Regional|Municipal|Domestic|Airport|Airfield|Airstrip|Aerodrome|Aeropuerto|Air Base|Air Force Base|County|City)\b\.?/gi, '')
+    .split(/[\s,–-]+/).filter((w) => w && !known.has(plain(w)));
+  while (/^(of|de|del|da|do|the|and|at|&|-)$/i.test(own.at(-1) ?? '')) own.pop();
+  while (/^(of|the|and|at|&|-)$/i.test(own[0] ?? '')) own.shift();
+  const said = own.join(' ');
+  return said.length > 2 && said.length <= 20 ? `${town} (${said})` : town; // full names of people say less than they take up
+}
 const airports = {};
 const disagreements = [];
 for (const [iata, a] of [...best].sort(([x], [y]) => (x < y ? -1 : 1))) {
@@ -59,7 +75,9 @@ for (const [iata, a] of [...best].sort(([x], [y]) => (x < y ? -1 : 1))) {
   const looked = tzLookup(a.lat, a.lon);
   const tz = TZ_FIX[iata] ?? (near && isTz(m.tz) ? m.tz : looked);
   if (tz !== looked && isTz(looked) && !sameClock(tz, looked)) disagreements.push(`${iata} ${tz} / ${looked}`);
-  airports[iata] = [a.name, (a.city || '').replace(/\s*\(.*\)$/, ''), a.country, +a.lat.toFixed(4), +a.lon.toFixed(4), tz];
+  const city = (a.city || '').replace(/\s*\(.*\)$/, '');
+  const where = place(iata, a, city);
+  airports[iata] = [a.name, city, a.country, +a.lat.toFixed(4), +a.lon.toFixed(4), tz, ...(where && where !== city ? [where] : [])];
 }
 writeFileSync(new URL('airports.json', out), `{\n${Object.entries(airports).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n')}\n}\n`);
 
