@@ -24,6 +24,13 @@ function append(el, children) {
   for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c);
 }
 
+const ICONS = {
+  back: 'M14.5 5.5 8 12l6.5 6.5',
+  edit: 'M5 19l1-4L16 5l3 3L9 18z',
+  settings: 'M4 8h9M19 8h1M4 16h1M11 16h9M13 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 16a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+};
+export const icon = (name) => s('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
+
 const toastEl = () => document.getElementById('toast');
 let timer;
 export function toast(text, action, ms = 5000) {

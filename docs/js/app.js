@@ -93,7 +93,7 @@ function render(keepScroll = false) {
   view.className = `v-${route.name}`;
   view.replaceChildren(VIEWS[route.name](app, route.id));
   tabs.hidden = !TABS.includes(route.name);
-  for (const a of tabs.children) a.setAttribute('aria-current', a.hash === `#${route.name}` ? 'page' : 'false');
+  for (const a of tabs.querySelectorAll('.tabs a')) a.setAttribute('aria-current', a.hash === `#${route.name}` ? 'page' : 'false');
   document.title = `${view.querySelector('h1')?.textContent ?? 'Flight log'} | Flight log`;
   if (changed) view.focus({ preventScroll: true });
   scrollTo(0, TABS.includes(route.name) || keepScroll ? y : 0);

@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { strip } from './parts.js';
+import { strip, head } from './parts.js';
 import { plural } from '../format.js';
 
 const PAGE = 60;
@@ -13,6 +13,8 @@ function haystack(f) {
   }
   return t;
 }
+
+const groupOf = (f) => (f.status === 'upcoming' ? 'Upcoming' : f.date.slice(0, 4));
 
 export function flights(app) {
   const { filter } = app;
@@ -40,20 +42,19 @@ export function flights(app) {
 
     let i = 0;
     let heading = null;
+    let group = null; // the panel that holds the current year
     const end = h('div', { class: 'end' });
     const more = (n) => {
-      const frag = document.createDocumentFragment();
       for (const stop = Math.min(list.length, i + n); i < stop; i++) {
         const f = list[i];
-        const group = f.status === 'upcoming' ? 'Upcoming' : f.date.slice(0, 4);
-        if (group !== heading) {
-          heading = group;
-          const n2 = list.filter((x) => (x.status === 'upcoming' ? 'Upcoming' : x.date.slice(0, 4)) === group).length;
-          frag.append(h('h2', {}, group, h('small', {}, plural(n2, 'flight'))));
+        const name = groupOf(f);
+        if (name !== heading) {
+          heading = name;
+          group = h('div', { class: 'panel list' });
+          end.before(h('h2', {}, name, h('small', {}, plural(list.filter((x) => groupOf(x) === name).length, 'flight'))), group);
         }
-        frag.append(strip(f, app.units));
+        group.append(strip(f, app.units));
       }
-      end.before(frag);
       app.listShown = i;
       if (i >= list.length) watch.disconnect();
     };
@@ -88,7 +89,5 @@ export function flights(app) {
     show();
   }
   show();
-  return h('div', { class: 'page' },
-    h('header', { class: 'head' }, h('h1', {}, 'Flights'), h('a', { class: 'btn small', href: '#new' }, 'Add flight')),
-    h('div', { class: 'filters' }, search, controls), count, results);
+  return h('div', {}, head('Flights'), h('div', { class: 'page' }, h('div', { class: 'filters' }, search, controls), count, results));
 }

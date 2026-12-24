@@ -54,11 +54,11 @@ export function edit(app, id) {
   const place = (c) => (c.length < 3 ? '' : airport(c) ? `${airport(c).city}, ${airport(c).name}` : 'Not in the airport list. Distance and duration can’t be worked out.');
   const carrier = (c) => (c.length < 2 ? '' : airline(c).unknown ? 'Not in the airline list' : airline(c).name);
   const when = (name, label) => field(name, label, { type: 'datetime-local' });
-  const group = (title, open, ...body) => h('details', { open }, h('summary', {}, title), h('div', { class: 'grid' }, body));
+  const group = (title, open, ...body) => h('details', { class: 'panel', open }, h('summary', {}, title), h('div', { class: 'grid' }, body));
 
   const error = h('p', { class: 'error', role: 'alert' });
   const form = h('form', { novalidate: true, autocomplete: 'off' },
-    h('div', { class: 'grid' },
+    h('div', { class: 'panel grid' },
       field('date', 'Departure date', { type: 'date' }), field('canceled', 'Canceled', { type: 'checkbox' }),
       field('airline', 'Airline code', { maxlength: 3, placeholder: 'BR' }, carrier), field('number', 'Flight number', { maxlength: 8, placeholder: '198' }),
       field('from', 'From', code3, place), field('to', 'To', { ...code3, placeholder: 'NRT' }, place)),
@@ -69,7 +69,7 @@ export function edit(app, id) {
     group('Aircraft, gates and booking', false, field('aircraft', 'Aircraft', { maxlength: 60 }), field('tail', 'Tail number', { maxlength: 12 }),
       field('depTerminal', 'Departure terminal', { maxlength: 12 }), field('depGate', 'Departure gate', { maxlength: 12 }), field('arrTerminal', 'Arrival terminal', { maxlength: 12 }), field('arrGate', 'Arrival gate', { maxlength: 12 }),
       field('divertedTo', 'Diverted to', { ...code3, placeholder: '' }, place), field('pnr', 'Booking reference', { maxlength: 12 })),
-    h('div', { class: 'field' }, h('label', { for: 'f-notes' }, 'Notes'), inputs.notes = h('textarea', { id: 'f-notes', name: 'notes', rows: 4, value: values.notes ?? '' })),
+    h('div', { class: 'panel field' }, h('label', { for: 'f-notes' }, 'Notes'), inputs.notes = h('textarea', { id: 'f-notes', name: 'notes', rows: 4, value: values.notes ?? '' })),
     error,
     h('div', { class: 'stack' }, h('button', { type: 'submit', class: 'btn primary' }, id ? 'Save changes' : 'Add flight'),
       rec?.imported && Object.keys(rec.edits).length > 0 && h('button', { type: 'button', class: 'btn plain', onclick: reset }, 'Go back to Flighty’s version')));
@@ -121,6 +121,6 @@ export function edit(app, id) {
     dropDraft();
     app.back(id ? `flight-${encodeURIComponent(id)}` : 'flights');
   };
-  return h('div', {}, h('header', { class: 'bar' }, h('button', { type: 'button', class: 'back', onclick: cancel }, 'Cancel')),
+  return h('div', {}, h('header', { class: 'bar' }, h('button', { type: 'button', class: 'btn small', onclick: cancel }, 'Cancel')),
     h('div', { class: 'page' }, h('h1', {}, id ? 'Edit flight' : 'Add flight'), draft && h('p', { class: 'fine' }, 'Picked up where you left off.'), form));
 }

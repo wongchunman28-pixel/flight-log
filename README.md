@@ -39,6 +39,6 @@ node tests/fixture.mjs          # write a made-up export to tests/
 
 ## Sources
 
-Airports: [OurAirports](https://ourairports.com/data/) (public domain) and [mwgg/Airports](https://github.com/mwgg/Airports) (MIT), with [tz-lookup](https://www.npmjs.com/package/tz-lookup) (CC0) for missing time zones. Airlines: [OpenFlights](https://openflights.org/data) (ODbL 1.0; `docs/data/airlines.json` is under the same licence). Map: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Libraries: d3-geo, d3-array and topojson-client (ISC). Typeface: [B612](https://github.com/polarsys/b612) (OFL 1.1). Licence texts are beside the files.
+Airports: [OurAirports](https://ourairports.com/data/) (public domain) and [mwgg/Airports](https://github.com/mwgg/Airports) (MIT), with [tz-lookup](https://www.npmjs.com/package/tz-lookup) (CC0) for missing time zones. Airlines: [OpenFlights](https://openflights.org/data) (ODbL 1.0; `docs/data/airlines.json` is under the same licence). Map: [Natural Earth](https://www.naturalearthdata.com/) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). Libraries: d3-geo, d3-array and topojson-client (ISC). Typeface: [Inter](https://github.com/rsms/inter) (OFL 1.1). Licence texts are beside the files.
 
 Not affiliated with Flighty.

@@ -1,4 +1,4 @@
-// Route maps on a canvas, coloured like an aeronautical chart. Uses the d3 and topojson globals.
+// Route maps on a canvas: white land on pale water. Uses the d3 and topojson globals.
 import { h } from './dom.js';
 import { greatCircle, centreLongitude } from './geo.js';
 
@@ -19,7 +19,7 @@ const night = matchMedia('(prefers-color-scheme: dark)');
  * routes: [{ from, to, count }], each end { code, lat, lon }.
  * The map picks its own height, between min and max, from the shape of the routes.
  */
-export function routeMap({ routes, label, min = 230, max = 380 }) {
+export function routeMap({ routes, label, min = 230, max = 380, single = false }) {
   const canvas = h('canvas', { role: 'img', 'aria-label': label });
   const box = h('div', { class: 'map' }, canvas);
   const visits = new Map();
@@ -36,7 +36,7 @@ export function routeMap({ routes, label, min = 230, max = 380 }) {
     if (!force && drawnAt === key) return;
     drawnAt = key;
 
-    const pad = 34;
+    const pad = 36;
     const proj = d3.geoNaturalEarth1().rotate([-lon, 0]).precision(0.3);
     const target = routes.length ? lines : { type: 'Sphere' };
     const edge = routes.length ? pad : -20;
@@ -56,7 +56,10 @@ export function routeMap({ routes, label, min = 230, max = 380 }) {
     const c = (n) => css.getPropertyValue(n).trim();
     const g = canvas.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = c('--water');
+    const water = g.createLinearGradient(0, 0, w * 0.4, H);
+    water.addColorStop(0, c('--water-a'));
+    water.addColorStop(1, c('--water-b'));
+    g.fillStyle = water;
     g.fillRect(0, 0, w, H);
     const path = d3.geoPath(proj, g);
 
@@ -64,56 +67,74 @@ export function routeMap({ routes, label, min = 230, max = 380 }) {
     const { land } = coast;
     if (!land) coast.ready.then(() => draw(true), () => {});
     if (land) {
-      g.beginPath();
-      path(land);
+      // The same shape twice, a little apart, so the land sits just above the water.
+      const shape = new Path2D();
+      d3.geoPath(proj, shape)(land);
+      g.save();
+      g.translate(0.5, 1.8);
+      g.fillStyle = c('--land-under');
+      g.fill(shape);
+      g.restore();
       g.fillStyle = c('--land');
-      g.fill();
-      g.strokeStyle = c('--coast');
-      g.lineWidth = 0.6;
-      g.stroke();
+      g.fill(shape);
     }
 
     const most = Math.max(1, ...routes.map((r) => r.count));
     g.strokeStyle = c('--route');
+    if (single) {
+      const [p, q] = [routes[0].from, routes[0].to].map((a) => proj([a.lon, a.lat]));
+      const run = g.createLinearGradient(...p, ...q);
+      run.addColorStop(0, c('--route-start'));
+      run.addColorStop(1, c('--route'));
+      g.strokeStyle = run;
+    }
     g.lineCap = 'round';
     for (const r of [...routes].sort((a, b) => a.count - b.count)) {
       g.beginPath();
       path({ type: 'LineString', coordinates: [[r.from.lon, r.from.lat], [r.to.lon, r.to.lat]] });
-      g.lineWidth = most === 1 ? 1.8 : 1.2 + 1.8 * Math.sqrt(r.count / most);
+      g.lineWidth = single ? 2.5 : most === 1 ? 1.6 : 1 + 1.6 * Math.sqrt(r.count / most);
       g.globalAlpha = routes.length > 60 ? 0.7 : 0.9;
       g.stroke();
     }
     g.globalAlpha = 1;
 
     const at = airports.map((a) => ({ a, p: proj([a.lon, a.lat]) })).filter((x) => x.p);
-    const rad = airports.length > 40 ? 2.5 : 3.5;
+    const rad = airports.length > 40 ? 2 : 3;
     for (const { p } of [...at].reverse()) {
       g.beginPath();
       g.arc(p[0], p[1], rad, 0, 7);
       g.fillStyle = c('--surface');
       g.fill();
       g.lineWidth = 2;
-      g.strokeStyle = c('--field');
+      g.strokeStyle = c('--route');
       g.stroke();
     }
 
     // Airport codes, most visited first; one that has no clear space is left out.
-    g.font = '700 12px B612, sans-serif';
+    g.font = '600 12px Inter, sans-serif';
     g.textBaseline = 'middle';
-    g.lineJoin = 'round';
     const taken = at.map(({ p }) => [p[0] - 4, p[1] - 4, p[0] + 4, p[1] + 4]);
     const hits = (b) => b[0] < 4 || b[2] > w - 4 || b[1] < 4 || b[3] > H - 4 || taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
     for (const { a, p } of at) {
       const tw = g.measureText(a.code).width;
-      for (const [x, y] of [[p[0] + 8, p[1]], [p[0] - 8 - tw, p[1]], [p[0] - tw / 2, p[1] - 14], [p[0] - tw / 2, p[1] + 14]]) {
-        const b = [x - 1, y - 7, x + tw + 1, y + 7];
+      for (const [x, y] of [[p[0] + 14, p[1]], [p[0] - 14 - tw, p[1]], [p[0] - tw / 2, p[1] - 17], [p[0] - tw / 2, p[1] + 17],
+        // Busy corners: a step further out, so a hub among close neighbours still gets its name.
+        [p[0] - tw - 6, p[1] - 20], [p[0] + 6, p[1] - 20], [p[0] - tw - 6, p[1] + 20], [p[0] + 6, p[1] + 20], [p[0] - tw / 2, p[1] - 28], [p[0] - tw / 2, p[1] + 28]]) {
+        const b = [x - 7, y - 10, x + tw + 7, y + 10];
         if (hits(b)) continue;
         taken.push(b);
-        g.lineWidth = 3;
-        g.strokeStyle = c('--land');
-        g.strokeText(a.code, x, y);
-        g.fillStyle = c('--ink');
-        g.fillText(a.code, x, y);
+        g.save();
+        g.shadowColor = c('--tag-shadow');
+        g.shadowBlur = 8 * dpr;
+        g.shadowOffsetY = 2 * dpr;
+        g.fillStyle = c('--tag');
+        g.beginPath();
+        if (g.roundRect) g.roundRect(b[0], b[1], b[2] - b[0], 20, 10);
+        else g.rect(b[0], b[1], b[2] - b[0], 20); // before iOS 16
+        g.fill();
+        g.restore();
+        g.fillStyle = '#10131a';
+        g.fillText(a.code, x, y + 0.5);
         break;
       }
     }
@@ -121,7 +142,7 @@ export function routeMap({ routes, label, min = 230, max = 380 }) {
 
   const sizes = new ResizeObserver(() => draw(false));
   sizes.observe(box);
-  if (!document.fonts.check('700 12px B612')) document.fonts.load('700 12px B612').then(() => draw(true), () => {});
+  if (!document.fonts.check('600 12px Inter')) document.fonts.load('600 12px Inter').then(() => draw(true), () => {});
   const onTheme = () => { if (canvas.isConnected) draw(true); else night.removeEventListener('change', onTheme); };
   night.addEventListener('change', onTheme);
   return box;

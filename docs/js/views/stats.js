@@ -4,7 +4,7 @@ import { columns, ranking, shares, tableView } from '../charts.js';
 import { airport, countryName } from '../ref.js';
 import { num, inUnits, distance, duration, delayText, plural, shortDate } from '../format.js';
 import { EARTH_KM, MOON_KM } from '../geo.js';
-import { yearPicker, facts } from './parts.js';
+import { yearPicker, facts, panel, head } from './parts.js';
 
 let metric = 'count';
 
@@ -14,11 +14,11 @@ export function stats(app) {
   const chips = yearPicker(app, years);
   const list = st.flown(app.flights, app.year);
   const find = (x) => { app.filter = { q: '', airline: '', airport: '', year: app.year ?? '', ...x }; app.listShown = 0; app.go('flights'); };
-  const section = (title, ...body) => h('section', {}, h('h2', {}, title), body);
+  const section = (title, ...body) => h('section', {}, h('h2', {}, title), panel(body));
   const flights = (r) => plural(r.count, 'flight');
 
   return h('div', {},
-    h('header', { class: 'head page' }, h('h1', {}, 'Stats')), chips,
+    head('Stats'), chips,
     h('div', { class: 'page' },
       trendSection(app, list, section),
       section('Airports', ranking({ rows: st.rank(list, (f) => [f.from, f.landed]), name: (r) => r.key, sub: (r) => airport(r.key)?.city, value: (r) => r.count, format: flights, onpick: (r) => find({ airport: r.key }) }),
@@ -62,7 +62,7 @@ function punctualitySection(list, section) {
   if (!p.n) return section('Punctuality', h('p', { class: 'fine' }, 'None of these flights has both a scheduled and an actual arrival time.'));
   const pct = (a, b) => `${Math.round((a / b) * 100)}%`;
   return section('Punctuality',
-    h('p', { class: 'headline' }, h('b', {}, pct(p.onTime, p.n)), ' on time'),
+    h('p', { class: 'headline' }, h('b', {}, pct(p.onTime, p.n)), 'on time'),
     h('p', { class: 'fine' }, `${num(p.onTime)} of ${plural(p.n, 'flight')} arrived no more than 15 minutes late.${list.length > p.n ? ` ${num(list.length - p.n)} without comparable times left out.` : ''}`),
     facts([['Average arrival', delayText(p.average)], ['Average when late', p.averageLate && duration(p.averageLate)]]),
     h('h3', {}, 'How arrivals compared with the schedule'),
@@ -85,7 +85,7 @@ function milestoneSection(app, list, section) {
   const r = st.records(list);
   const t = st.totals(list);
   const link = (f, main) => f && h('a', { href: `#flight-${encodeURIComponent(f.id)}` }, main);
-  const leg = (f) => `${f.code}, ${f.from} to ${f.landed}, ${shortDate(f.date)}`;
+  const leg = (f) => `${f.code}, ${f.from} to ${f.landed}\n${shortDate(f.date)}`;
   return section('Milestones', facts([
     ['Around the Earth', `${(t.km / EARTH_KM).toFixed(1)} times`],
     ['To the Moon', `${((t.km / MOON_KM) * 100).toFixed(0)}% of the way`],

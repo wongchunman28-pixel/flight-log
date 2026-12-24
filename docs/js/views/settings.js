@@ -5,7 +5,7 @@ import { airline } from '../ref.js';
 import { flightCode } from '../flight.js';
 import { shortDate, stamp, plural } from '../format.js';
 import { today } from '../time.js';
-import { backBar } from './parts.js';
+import { backBar, panel } from './parts.js';
 
 async function shareOrDownload(name, text) {
   const file = new File([text], name, { type: 'application/json' });
@@ -57,21 +57,21 @@ export function settings(app) {
   };
   const unit = (u, label) => h('button', { type: 'button', 'aria-pressed': String(app.units === u), onclick: async () => { await app.setMeta('units', u); app.refresh(); } }, label);
 
+  const section = (title, ...body) => h('section', {}, h('h2', {}, title), panel(body));
+  const ext = (href, text) => h('a', { href }, text);
+
   return h('div', {}, backBar(app, 'overview'), h('div', { class: 'page' }, h('h1', {}, 'Settings'),
-    h('section', {}, h('h2', {}, 'Flights'), h('p', {}, `${plural(live, 'flight')} on this device.`), h('div', { class: 'stack' }, h('a', { class: 'btn primary', href: '#import' }, 'Import from Flighty'), h('a', { class: 'btn', href: '#new' }, 'Add a flight by hand'))),
-    h('section', {}, h('h2', {}, 'Backup'),
+    section('Flights', h('p', {}, `${plural(live, 'flight')} on this device.`), h('div', { class: 'stack' }, h('a', { class: 'btn primary', href: '#import' }, 'Import from Flighty'), h('a', { class: 'btn', href: '#new' }, 'Add a flight by hand'))),
+    section('Backup',
       h('p', {}, 'Your flights are only on this device. Deleting the app deletes them, and iOS can clear them if space runs low, so keep a copy in Files.'),
-      h('p', { class: 'fine' }, app.backupAt ? `Last backup: ${stamp(app.backupAt)}.${app.needsBackup ? ' You’ve made changes since.' : ''}` : 'No backup yet.'),
-      h('p', { class: 'fine' }, 'A backup includes notes and booking references.'),
+      h('p', { class: 'fine' }, app.backupAt ? `Last backup: ${stamp(app.backupAt)}.${app.needsBackup ? ' You’ve made changes since.' : ''}` : 'No backup yet.', ' A backup includes notes and booking references.'),
       h('div', { class: 'stack' }, app.records.length > 0 && h('button', { type: 'button', class: 'btn', onclick: backup }, 'Back up'), h('label', { class: 'btn', for: 'restore' }, 'Restore a backup'), restore), error),
-    h('section', {}, h('h2', {}, 'Distances'), h('div', { class: 'segmented', role: 'group', 'aria-label': 'Units' }, unit('km', 'Kilometres'), unit('mi', 'Miles'))),
-    deleted.length > 0 && h('section', {}, h('h2', {}, 'Deleted flights'), h('ul', { class: 'deleted' }, deleted.map((r) => {
+    section('Distances', h('div', { class: 'segmented', role: 'group', 'aria-label': 'Units' }, unit('km', 'Kilometres'), unit('mi', 'Miles'))),
+    deleted.length > 0 && section('Deleted flights', h('ul', { class: 'deleted' }, deleted.map((r) => {
       const f = merged(r);
       return h('li', {}, h('span', {}, `${flightCode(airline(f.airline), f.number)} ${f.from} to ${f.to}, ${shortDate(f.date)}`), h('button', { type: 'button', class: 'btn small', onclick: async () => { await app.save([{ ...r, deleted: false }]); app.refresh(); toast('Flight restored.'); } }, 'Restore'));
     }))),
-    h('section', {}, h('h2', {}, 'How things are counted'),
-      h('p', {}, 'Distance is the great circle between airports. Time on board runs gate to gate, using actual times where both are known. On time means arriving no more than 15 minutes late. Canceled and upcoming flights are left out of every total. A diverted flight counts to where it landed.')),
-    h('section', {}, h('h2', {}, 'Data sources'),
-      h('p', {}, 'Airports from ', h('a', { href: 'https://ourairports.com/data/' }, 'OurAirports'), ' (public domain) and ', h('a', { href: 'https://github.com/mwgg/Airports' }, 'mwgg/Airports'), ' (MIT). Airlines from ', h('a', { href: 'https://openflights.org/data' }, 'OpenFlights'), ' (ODbL). Map from ', h('a', { href: 'https://www.naturalearthdata.com/' }, 'Natural Earth'), '. Type: B612 (OFL). Not affiliated with Flighty.')),
-    app.records.length > 0 && h('section', {}, h('button', { type: 'button', class: 'btn danger-text', onclick: erase }, 'Erase everything'))));
+    section('How things are counted', h('p', {}, 'Distance is the great circle between airports. Time on board runs gate to gate, using actual times where both are known. On time means arriving no more than 15 minutes late. Canceled and upcoming flights are left out of every total. A diverted flight counts to where it landed.')),
+    section('Data sources', h('p', {}, 'Airports from ', ext('https://ourairports.com/data/', 'OurAirports'), ' (public domain) and ', ext('https://github.com/mwgg/Airports', 'mwgg/Airports'), ' (MIT). Airlines from ', ext('https://openflights.org/data', 'OpenFlights'), ' (ODbL). Map from ', ext('https://www.naturalearthdata.com/', 'Natural Earth'), '. Type: Inter (OFL). Not affiliated with Flighty.')),
+    app.records.length > 0 && h('button', { type: 'button', class: 'btn danger-text', onclick: erase }, 'Erase everything')));
 }

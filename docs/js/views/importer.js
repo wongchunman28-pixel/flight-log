@@ -1,9 +1,9 @@
 import { h } from '../dom.js';
 import { readFlighty, planImport } from '../import.js';
 import { num, plural } from '../format.js';
-import { backBar, installNote } from './parts.js';
+import { backBar, installNote, panel } from './parts.js';
 
-const listed = (title, items, open = false) => items.length > 0 && h('details', { open }, h('summary', {}, title),
+const listed = (title, items, open = false) => items.length > 0 && h('details', { class: 'panel', open }, h('summary', {}, title),
   h('ul', { class: 'issues' }, items.slice(0, 200).map((i) => h('li', {}, typeof i === 'string' ? i : [h('b', {}, `Row ${i.row}`), ` ${i.why}`])), items.length > 200 && h('li', {}, `And ${num(items.length - 200)} more.`)));
 
 export function importer(app) {
@@ -41,7 +41,7 @@ export function importer(app) {
       app.replace('overview', `Imported ${plural(work, 'flight')}.`);
     } }, `Import ${plural(work, 'flight')}`);
     out.replaceChildren(h('h2', {}, 'Check before importing'), h('p', { class: 'fine' }, name),
-      h('dl', { class: 'facts' }, lines.map(([k, n]) => h('div', {}, h('dt', {}, k), h('dd', {}, num(n))))),
+      panel(h('dl', { class: 'facts' }, lines.map(([k, n]) => h('div', {}, h('dt', {}, k), h('dd', {}, num(n)))))),
       plan.updated > 0 ? h('p', { class: 'fine' }, 'Changes you made yourself are kept.') : '',
       listed(`${plural(parsed.skipped.length, 'row')} left out`, parsed.skipped, true) || '',
       listed(`${plural(parsed.warnings.length, 'thing')} to know about`, parsed.warnings) || '',

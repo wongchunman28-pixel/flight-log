@@ -67,7 +67,7 @@ export function ranking({ rows, value, format, name = (r) => r.label, sub, onpic
   const row = (r) => h('li', {}, h(onpick ? 'button' : 'div', { class: 'rank', type: onpick ? 'button' : null, onclick: onpick && (() => onpick(r)) },
     h('span', { class: 'rank-name' }, name(r), sub?.(r) && h('small', {}, sub(r))),
     h('span', { class: 'rank-value' }, format(r)),
-    h('span', { class: 'track', 'aria-hidden': 'true' }, h('i', { style: { width: `${(value(r) / most) * 100}%` } }))));
+    h('span', { class: 'track', 'aria-hidden': 'true' }, h('i', { class: value(r) ? null : 'nil', style: { width: `${(value(r) / most) * 100}%` } }))));
   const list = h('ol', { class: 'ranking' }, rows.slice(0, top).map(row));
   if (rows.length <= top) return list;
   const more = h('button', { type: 'button', class: 'more', onclick: () => { list.append(...rows.slice(top).map(row)); more.remove(); } }, `Show all ${num(rows.length)}`);

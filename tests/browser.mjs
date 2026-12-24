@@ -44,13 +44,13 @@ async function main() {
   await importFile(page, SAMPLE);
   await page.getByRole('button', { name: 'Import 26 flights' }).click();
   await page.getByText('Imported 26 flights.').waitFor();
-  assert.match(await headline(page), /^24 flights/);
+  assert.match(await headline(page), /^24\s+flights/);
   await page.getByRole('button', { name: '2023', exact: true }).click();
-  assert.match(await headline(page), /^9 flights/);
+  assert.match(await headline(page), /^9\s+flights/);
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByRole('heading', { name: '2023 by month' }).waitFor();
   await page.getByRole('button', { name: 'All time' }).click();
-  assert.match(await headline(page), /^65% on time/);
+  assert.match(await headline(page), /^65%\s+on time/);
 
   // A ranking leads to its flights.
   await page.getByRole('button', { name: /^Cathay Pacific/ }).click();
@@ -112,7 +112,7 @@ async function main() {
   await page.getByText('Deleted by you, staying deleted').waitFor();
   await page.getByRole('button', { name: 'Import 1 flight' }).click();
   await page.getByText('Imported 1 flight.').waitFor();
-  assert.match(await headline(page), /^24 flights/);
+  assert.match(await headline(page), /^24\s+flights/);
   await go(page, 'flights', 'Flights');
   await page.getByRole('searchbox').fill('1a br198');
   await page.getByText('1 flight found.').waitFor();
@@ -137,7 +137,7 @@ async function main() {
   await page.getByText('Restored 26 flights.').waitFor();
   await page.getByText('CI 52 SYD to TPE').waitFor(); // still listed as deleted
   await go(page, 'overview', 'Flight log');
-  assert.match(await headline(page), /^24 flights/);
+  assert.match(await headline(page), /^24\s+flights/);
   await page.getByText(' mi').first().waitFor();
 
   // Offline, after a full reload.
@@ -148,7 +148,7 @@ async function main() {
   await context.setOffline(true);
   await page.reload();
   await page.locator('.headline').waitFor();
-  assert.match(await headline(page), /^24 flights/);
+  assert.match(await headline(page), /^24\s+flights/);
   await context.close();
   console.log('ok  import, stats, search, edit, delete, add, re-import, backup, restore, offline');
 }
@@ -179,11 +179,14 @@ async function layout() {
     await page.getByRole('button', { name: /^Import 27/ }).click();
     await page.locator('.headline').waitFor();
     const id = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'long').id); }; }));
-    for (const hash of ['overview', 'flights', 'stats', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
+    const plain = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'b03').id); }; }));
+    for (const hash of [`flight-${plain}`, 'overview', 'flights', 'stats', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
       await page.evaluate((x) => { location.hash = x; }, hash);
       await page.waitForTimeout(120);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
+      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ap, .strip-times > span:not(.mid), .figures dd')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
+      if (split.length) problems.push(`${hash} at ${width}px breaks a value across lines: ${split.join(', ')}`);
       if (over > 0) problems.push(`${hash} at ${width}px is ${over}px too wide`);
       if (small.length) problems.push(`${hash}: small targets ${small.join(', ')}`);
     }

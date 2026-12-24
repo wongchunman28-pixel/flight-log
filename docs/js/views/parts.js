@@ -1,4 +1,4 @@
-import { h } from '../dom.js';
+import { h, icon } from '../dom.js';
 import { shortDate, clock, distance, delayText } from '../format.js';
 import { dayShift } from '../time.js';
 import { ON_TIME_MIN } from '../flight.js';
@@ -42,10 +42,16 @@ export function yearPicker(app, years) {
   return row;
 }
 
-export const backBar = (app, fallback, title, ...right) => h('header', { class: 'bar' },
-  h('button', { type: 'button', class: 'back', onclick: () => app.back(fallback) }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Back'), title && h('span', { class: 'bar-title' }, title), h('span', { class: 'bar-right' }, right));
+export const backBar = (app, fallback, ...right) => h('header', { class: 'bar' },
+  h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => app.back(fallback) }, icon('back')), right);
 
 export const installNote = () => h('aside', { class: 'note' }, h('strong', {}, 'Add this to your Home Screen first'),
   h('p', {}, 'Tap Share in Safari, then Add to Home Screen, and open Flight log from its icon. The installed app keeps its own flights: anything you import here in Safari won’t show up there.'));
+
+export const panel = (...body) => h('div', { class: 'panel' }, body);
+export const head = (title, ...right) => h('header', { class: 'head page' }, h('h1', {}, title), right);
+
+/** Label over value, two across. A third entry is a note; long values take the full width. */
+export const tiles = (rows) => h('dl', { class: 'tiles' }, rows.filter(([, v]) => v).map(([k, v, note]) => h('div', { class: String(v).length > 20 ? 'wide' : null }, h('dt', {}, k), h('dd', {}, v, note && h('small', {}, note)))));
 
 export const facts = (rows) => h('dl', { class: 'facts' }, rows.filter(([, v]) => v).map(([k, v, note]) => h('div', {}, h('dt', {}, k), h('dd', {}, v, note && h('small', {}, note)))));
