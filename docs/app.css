@@ -139,6 +139,7 @@ label:has(+ .file:focus-visible) { outline: 3px solid var(--accent); outline-off
 .strip-top b { flex: none; font-weight: 600; color: var(--ink); }
 .strip-top span { overflow: hidden; text-overflow: ellipsis; }
 .strip-top time { margin-left: auto; flex: none; }
+.strip-top .plane { flex: none; max-width: 38%; align-self: center; padding: 0 7px; border-radius: 6px; background: var(--fill); font-size: 12px; line-height: 19px; font-weight: 500; }
 .leg { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .ap { font-size: 30px; font-weight: 300; line-height: 1.2; letter-spacing: -.03em; }
 .line { flex: 1; position: relative; height: 1.5px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--route) 30%, var(--route)); }
@@ -148,7 +149,6 @@ label:has(+ .file:focus-visible) { outline: 3px solid var(--accent); outline-off
 .strip-times { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; min-height: 23px; }
 .strip-times > :not(.mid) { flex: none; }
 .strip-times .mid { font-weight: 400; color: var(--soft); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plane { margin-left: 10px; font-weight: 400; color: var(--soft); }
 .sky .strip-times .mid { font-weight: 500; }
 .good { color: var(--good) !important; }
 .bad { color: var(--bad) !important; }
@@ -437,9 +437,6 @@ dialog .actions button:first-child { background: var(--fill) !important; }
   .countdown { column-gap: 12px; }
   .countdown b { font-size: 46px; }
   .ends b { font-size: 40px; }
-  .strip-times { gap: 8px; }
-  .strip-times .mid { font-size: 14px; }
-  .plane { margin-left: 7px; }
   .ends { column-gap: 14px; }
   .places { font-size: 14px; }
   .own { white-space: normal; }

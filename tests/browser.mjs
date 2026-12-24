@@ -341,14 +341,14 @@ async function extras() {
   assert.equal(await page.locator('.strip').count(), 26);
 
   // Quick groups, alone and with a search.
-  // The middle of each strip is the time on board and the aircraft, but for the flights that never got there.
+  // The middle of each strip is the time on board, but for the flights that never got there.
   const middles = () => page.locator('.strip .mid').allTextContents();
-  assert.deepEqual((await middles()).filter((t) => !/^(\d+h )?\d+m([A-Z][A-Z\d]{3})?$/.test(t)).sort(), ['Canceled', 'Diverted to LGWA21N']);
+  assert.deepEqual((await middles()).filter((t) => !/^(\d+h )?\d+m$/.test(t)).sort(), ['Canceled', 'Diverted to LGW']);
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   assert.equal(await page.locator('.strip').count(), await page.locator('.strip.upcoming').count());
   await page.getByRole('button', { name: 'Delayed', exact: true }).click();
   const late = await page.locator('.strip').count();
-  assert.ok((await middles()).every((t) => / late[A-Z][A-Z\d]{3}$/.test(t)));
+  assert.ok((await middles()).every((t) => / late$/.test(t)));
   assert.match((await page.locator('.strip .plane').allTextContents()).join(), /B789,/);
   await page.getByRole('searchbox').fill('eva');
   await page.waitForFunction((n) => document.querySelectorAll('.strip').length < n, late);
