@@ -1,0 +1,117 @@
+// Every number on the Overview and Stats pages. Canceled and upcoming flights never count.
+import { ON_TIME_MIN } from './flight.js';
+
+export const flown = (flights, year = null) => flights.filter((f) => f.status === 'flown' && (!year || f.date.startsWith(year)));
+export const years = (flights) => [...new Set(flown(flights).map((f) => f.date.slice(0, 4)))].sort().reverse();
+
+const sum = (list, get) => list.reduce((t, x) => t + (get(x) ?? 0), 0);
+
+/** Group by a key and rank by count. `get` may return several keys for one flight. */
+export function rank(list, get, label = (k) => k) {
+  const m = new Map();
+  for (const f of list) {
+    for (const k of new Set([get(f)].flat())) {
+      if (!k) continue;
+      const e = m.get(k) ?? { key: k, label: label(k), count: 0, km: 0, minutes: 0 };
+      e.count++;
+      e.km += f.km ?? 0;
+      e.minutes += f.duration ?? 0;
+      m.set(k, e);
+    }
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count || b.km - a.km || (a.key < b.key ? -1 : 1));
+}
+
+/** Both directions of a route count as one. */
+export const routeKey = (f) => [f.from, f.landed].sort().join('–');
+
+export function totals(list) {
+  const airports = new Set();
+  const countries = new Set();
+  for (const f of list) {
+    for (const [code, ap] of [[f.from, f.fromAp], [f.landed, f.landedAp]]) {
+      airports.add(code);
+      if (ap?.country) countries.add(ap.country);
+    }
+  }
+  return {
+    flights: list.length,
+    km: sum(list, (f) => f.km),
+    minutes: sum(list, (f) => f.duration),
+    noDistance: list.filter((f) => f.km == null).length,
+    noDuration: list.filter((f) => f.duration == null).length,
+    airports: airports.size,
+    countries: [...countries],
+    airlines: new Set(list.map((f) => f.airline).filter(Boolean)).size,
+  };
+}
+
+/** One entry per year (gaps filled), or per month when a year is chosen. */
+export function trend(list, year = null) {
+  const blank = (key, label) => ({ key, label, count: 0, km: 0, minutes: 0 });
+  let slots;
+  if (year) {
+    slots = Array.from({ length: 12 }, (_, i) => blank(`${year}-${String(i + 1).padStart(2, '0')}`, new Date(Date.UTC(2000, i, 1)).toLocaleString('en', { month: 'short', timeZone: 'UTC' })));
+  } else {
+    const ys = list.map((f) => +f.date.slice(0, 4));
+    if (!ys.length) return [];
+    const lo = Math.min(...ys);
+    slots = Array.from({ length: Math.max(...ys) - lo + 1 }, (_, i) => blank(String(lo + i), String(lo + i)));
+  }
+  const at = new Map(slots.map((s) => [s.key, s]));
+  for (const f of list) {
+    const s = at.get(f.date.slice(0, year ? 7 : 4));
+    s.count++;
+    s.km += f.km ?? 0;
+    s.minutes += f.duration ?? 0;
+  }
+  return slots;
+}
+
+const BANDS = [
+  ['Over 15 min early', -Infinity, -ON_TIME_MIN - 1],
+  ['Within 15 min', -ON_TIME_MIN, ON_TIME_MIN],
+  ['16–30 min late', ON_TIME_MIN + 1, 30],
+  ['31–60 min late', 31, 60],
+  ['1–2 h late', 61, 120],
+  ['Over 2 h late', 121, Infinity],
+];
+
+export function punctuality(list) {
+  const known = list.filter((f) => f.arrDelay != null);
+  const onTime = (fs) => fs.filter((f) => f.arrDelay <= ON_TIME_MIN).length;
+  const late = known.filter((f) => f.arrDelay > ON_TIME_MIN);
+  const lines = new Map();
+  for (const f of known) if (f.airline) lines.set(f.airline, [...(lines.get(f.airline) ?? []), f]);
+  return {
+    n: known.length,
+    onTime: onTime(known),
+    late: late.length,
+    average: known.length ? sum(known, (f) => f.arrDelay) / known.length : null,
+    averageLate: late.length ? sum(late, (f) => f.arrDelay) / late.length : null,
+    worst: [...late].sort((a, b) => b.arrDelay - a.arrDelay).slice(0, 3),
+    bands: BANDS.map(([label, lo, hi]) => ({ label, count: known.filter((f) => f.arrDelay >= lo && f.arrDelay <= hi).length })),
+    airlines: [...lines].map(([key, fs]) => ({ key, name: fs[0].line.name, n: fs.length, onTime: onTime(fs), average: sum(fs, (f) => f.arrDelay) / fs.length }))
+      .sort((a, b) => b.n - a.n || b.onTime / b.n - a.onTime / a.n),
+  };
+}
+
+/** Shares of a field, with the flights that don't say left out and counted. */
+export function split(list, field) {
+  const parts = rank(list, (f) => f[field]);
+  const n = parts.reduce((t, p) => t + p.count, 0);
+  return { parts, n, unknown: list.length - n };
+}
+
+export function records(list) {
+  const far = list.filter((f) => f.km > 0).sort((a, b) => b.km - a.km);
+  const long = list.filter((f) => f.duration).sort((a, b) => b.duration - a.duration);
+  const tail = rank(list, (f) => f.tail)[0];
+  return {
+    longest: far[0] ?? null,
+    shortest: far.at(-1) ?? null,
+    longestTime: long[0] ?? null,
+    first: [...list].sort((a, b) => a.sort - b.sort)[0] ?? null,
+    tail: tail?.count > 1 ? { ...tail, aircraft: list.find((f) => f.tail === tail.key && f.aircraft)?.aircraft ?? '' } : null,
+  };
+}

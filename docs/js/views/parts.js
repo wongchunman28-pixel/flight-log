@@ -1,0 +1,51 @@
+import { h } from '../dom.js';
+import { shortDate, clock, distance, delayText } from '../format.js';
+import { dayShift } from '../time.js';
+import { ON_TIME_MIN } from '../flight.js';
+
+const nextDay = (f) => {
+  if (!f.depWall || !f.arrWall) return null;
+  const d = dayShift(f.depWall, f.arrWall);
+  return d ? h('sup', { 'aria-label': `${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)} day` }, `${d > 0 ? '+' : '−'}${Math.abs(d)}`) : null;
+};
+
+export function status(f) {
+  if (f.status === 'canceled') return ['bad', 'Canceled'];
+  if (f.divertedTo) return ['bad', `Diverted to ${f.divertedTo}`];
+  if (f.issues.some((i) => i.startsWith('Check'))) return ['bad', 'Check times'];
+  if (f.status === 'upcoming') return ['', 'Upcoming'];
+  if (f.arrDelay > ON_TIME_MIN) return ['', delayText(f.arrDelay)];
+  return null;
+}
+
+/** One flight as a strip: who and when on top, the leg below. */
+export function strip(f, units) {
+  const st = status(f);
+  return h('a', { class: `strip ${f.status}`, href: `#flight-${encodeURIComponent(f.id)}` },
+    h('span', { class: 'strip-top' }, h('b', {}, f.code || 'Flight'), h('span', {}, f.line?.name !== f.code ? f.line?.name : ''), h('time', { datetime: f.date }, shortDate(f.date))),
+    h('span', { class: 'leg' },
+      h('span', { class: 'ap' }, f.from), h('i', { class: 'line', 'aria-hidden': 'true' }), h('span', { class: 'ap' }, f.to)),
+    h('span', { class: 'strip-times' },
+      h('span', {}, f.depWall ? clock(f.depWall) : ''),
+      h('span', { class: st ? `mid ${st[0]}` : 'mid' }, st ? st[1] : f.km != null ? distance(f.km, units) : ''),
+      h('span', {}, f.arrWall ? clock(f.arrWall) : '', nextDay(f))));
+}
+
+export function yearPicker(app, years) {
+  const chip = (y, label) => h('button', { type: 'button', 'aria-pressed': String(app.year === y), onclick: () => { app.year = y; app.refresh(); } }, label);
+  if (app.year && !years.includes(app.year)) app.year = null;
+  const row = h('div', { class: 'chips', role: 'group', 'aria-label': 'Period' }, chip(null, 'All time'), years.map((y) => chip(y, y)));
+  requestAnimationFrame(() => {
+    const on = row.querySelector('[aria-pressed=true]');
+    if (on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+  });
+  return row;
+}
+
+export const backBar = (app, fallback, title, ...right) => h('header', { class: 'bar' },
+  h('button', { type: 'button', class: 'back', onclick: () => app.back(fallback) }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Back'), title && h('span', { class: 'bar-title' }, title), h('span', { class: 'bar-right' }, right));
+
+export const installNote = () => h('aside', { class: 'note' }, h('strong', {}, 'Add this to your Home Screen first'),
+  h('p', {}, 'Tap Share in Safari, then Add to Home Screen, and open Flight log from its icon. The installed app keeps its own flights: anything you import here in Safari won’t show up there.'));
+
+export const facts = (rows) => h('dl', { class: 'facts' }, rows.filter(([, v]) => v).map(([k, v, note]) => h('div', {}, h('dt', {}, k), h('dd', {}, v, note && h('small', {}, note)))));

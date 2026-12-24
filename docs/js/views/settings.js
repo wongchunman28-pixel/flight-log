@@ -1,0 +1,77 @@
+import { h, toast, confirmDialog } from '../dom.js';
+import { makeBackup, readBackup } from '../store.js';
+import { merged } from '../flight.js';
+import { airline } from '../ref.js';
+import { flightCode } from '../flight.js';
+import { shortDate, stamp, plural } from '../format.js';
+import { today } from '../time.js';
+import { backBar } from './parts.js';
+
+async function shareOrDownload(name, text) {
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) {
+      if (e.name === 'AbortError') return false;
+      // Sharing isn't allowed here after all; fall through to a download.
+    }
+  }
+  const url = URL.createObjectURL(file);
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+
+export function settings(app) {
+  const live = app.flights.length;
+  const deleted = app.records.filter((r) => r.deleted);
+  const error = h('p', { class: 'error', role: 'alert' });
+
+  const backup = async () => {
+    const made = Date.now();
+    if (!await shareOrDownload(`flight-log-${today()}.json`, makeBackup(app.records, app.units))) return;
+    await app.setMeta('backupAt', made);
+    app.refresh();
+    toast('Backup made. Check that you can find it in Files.');
+  };
+  const restore = h('input', { type: 'file', id: 'restore', class: 'file', accept: '.json,application/json,text/plain' });
+  restore.addEventListener('change', async () => {
+    const file = restore.files[0];
+    restore.value = '';
+    if (!file) return;
+    error.textContent = '';
+    try {
+      const b = readBackup(await file.text());
+      const n = b.records.filter((r) => !r.deleted).length;
+      const when = b.savedAt && !Number.isNaN(Date.parse(b.savedAt)) ? ` from ${stamp(Date.parse(b.savedAt))}` : '';
+      if (app.records.length && !await confirmDialog({ title: 'Replace your flight log?', body: `This backup${when} has ${plural(n, 'flight')}. It replaces the ${plural(live, 'flight')} here now.`, yes: 'Replace', danger: true })) return;
+      await app.replaceAll(b.records, b.units);
+      app.refresh();
+      toast(`Restored ${plural(n, 'flight')}.`);
+    } catch (e) { error.textContent = e.message; }
+  });
+  const erase = async () => {
+    if (!await confirmDialog({ title: 'Erase everything?', body: `This removes ${plural(live, 'flight')} and all your changes from this device. Without a backup you can’t get them back.`, yes: 'Erase everything', danger: true })) return;
+    await app.replaceAll([], app.units);
+    app.refresh();
+    toast('Everything was erased.');
+  };
+  const unit = (u, label) => h('button', { type: 'button', 'aria-pressed': String(app.units === u), onclick: async () => { await app.setMeta('units', u); app.refresh(); } }, label);
+
+  return h('div', {}, backBar(app, 'overview'), h('div', { class: 'page' }, h('h1', {}, 'Settings'),
+    h('section', {}, h('h2', {}, 'Flights'), h('p', {}, `${plural(live, 'flight')} on this device.`), h('div', { class: 'stack' }, h('a', { class: 'btn primary', href: '#import' }, 'Import from Flighty'), h('a', { class: 'btn', href: '#new' }, 'Add a flight by hand'))),
+    h('section', {}, h('h2', {}, 'Backup'),
+      h('p', {}, 'Your flights are only on this device. Deleting the app deletes them, and iOS can clear them if space runs low, so keep a copy in Files.'),
+      h('p', { class: 'fine' }, app.backupAt ? `Last backup: ${stamp(app.backupAt)}.${app.needsBackup ? ' You’ve made changes since.' : ''}` : 'No backup yet.'),
+      h('p', { class: 'fine' }, 'A backup includes notes and booking references.'),
+      h('div', { class: 'stack' }, app.records.length > 0 && h('button', { type: 'button', class: 'btn', onclick: backup }, 'Back up'), h('label', { class: 'btn', for: 'restore' }, 'Restore a backup'), restore), error),
+    h('section', {}, h('h2', {}, 'Distances'), h('div', { class: 'segmented', role: 'group', 'aria-label': 'Units' }, unit('km', 'Kilometres'), unit('mi', 'Miles'))),
+    deleted.length > 0 && h('section', {}, h('h2', {}, 'Deleted flights'), h('ul', { class: 'deleted' }, deleted.map((r) => {
+      const f = merged(r);
+      return h('li', {}, h('span', {}, `${flightCode(airline(f.airline), f.number)} ${f.from} to ${f.to}, ${shortDate(f.date)}`), h('button', { type: 'button', class: 'btn small', onclick: async () => { await app.save([{ ...r, deleted: false }]); app.refresh(); toast('Flight restored.'); } }, 'Restore'));
+    }))),
+    h('section', {}, h('h2', {}, 'How things are counted'),
+      h('p', {}, 'Distance is the great circle between airports. Time on board runs gate to gate, using actual times where both are known. On time means arriving no more than 15 minutes late. Canceled and upcoming flights are left out of every total. A diverted flight counts to where it landed.')),
+    h('section', {}, h('h2', {}, 'Data sources'),
+      h('p', {}, 'Airports from ', h('a', { href: 'https://ourairports.com/data/' }, 'OurAirports'), ' (public domain) and ', h('a', { href: 'https://github.com/mwgg/Airports' }, 'mwgg/Airports'), ' (MIT). Airlines from ', h('a', { href: 'https://openflights.org/data' }, 'OpenFlights'), ' (ODbL). Map from ', h('a', { href: 'https://www.naturalearthdata.com/' }, 'Natural Earth'), '. Type: B612 (OFL). Not affiliated with Flighty.')),
+    app.records.length > 0 && h('section', {}, h('button', { type: 'button', class: 'btn danger-text', onclick: erase }, 'Erase everything'))));
+}

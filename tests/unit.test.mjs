@@ -1,0 +1,201 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseCsv } from '../docs/js/csv.js';
+import { setRef, airport, airline } from '../docs/js/ref.js';
+import { wallToUtc, normalizeWall, normalizeDate, minutesBetween, dayShift } from '../docs/js/time.js';
+import { distanceKm, centreLongitude } from '../docs/js/geo.js';
+import { derive } from '../docs/js/flight.js';
+import { readFlighty, planImport, pruneEdits } from '../docs/js/import.js';
+import { makeBackup, readBackup } from '../docs/js/store.js';
+import * as stats from '../docs/js/stats.js';
+import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
+
+const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
+setRef(json('airports.json'), json('airlines.json'));
+const NOW = Date.UTC(2026, 11, 24);
+let n = 0;
+const id = () => `id${n++}`;
+const importAll = (rows, records = []) => {
+  const parsed = readFlighty(toCsv(rows));
+  const plan = planImport(parsed.flights, records, id);
+  const m = new Map(records.map((r) => [r.id, r]));
+  for (const r of plan.put) m.set(r.id, r);
+  return { parsed, plan, records: [...m.values()] };
+};
+const one = (row) => derive(importAll([row]).records[0], NOW);
+
+test('csv: quotes, line breaks in cells, BOM, CRLF', () => {
+  assert.deepEqual(parseCsv('\ufeffa,b\r\n"x, ""y""\nz",2\r\n\r\n3,\r\n'), [['a', 'b'], ['x, "y"\nz', '2'], ['3', '']]);
+  assert.deepEqual(parseCsv('a\rb'), [['a'], ['b']]);
+  assert.deepEqual(parseCsv(''), []);
+});
+
+test('time: zones, daylight saving, bad values', () => {
+  assert.equal(wallToUtc('2024-01-15T12:00', 'Asia/Taipei'), Date.UTC(2024, 0, 15, 4));
+  assert.equal(wallToUtc('2024-07-15T12:00', 'America/New_York'), Date.UTC(2024, 6, 15, 16));
+  // 2024-03-10: New York springs forward at 02:00.
+  assert.equal(wallToUtc('2024-03-10T01:30', 'America/New_York'), Date.UTC(2024, 2, 10, 6, 30));
+  assert.equal(wallToUtc('2024-03-10T03:30', 'America/New_York'), Date.UTC(2024, 2, 10, 7, 30));
+  assert.equal(normalizeWall('2024-02-31T10:00', 'UTC'), null);
+  assert.equal(normalizeWall('2024-02-03 10:05:30', 'UTC'), '2024-02-03T10:05');
+  assert.equal(normalizeWall('2024-02-03T02:05Z', 'Asia/Taipei'), '2024-02-03T10:05');
+  assert.equal(normalizeWall('2024-02-03T10:05+09:00', 'Asia/Taipei'), '2024-02-03T09:05');
+  assert.equal(normalizeDate('2023-02-29'), null);
+  assert.equal(minutesBetween(0, 90000), 2);
+  assert.equal(dayShift('2024-12-31T23:00', '2025-01-01T06:00'), 1);
+});
+
+test('distance agrees with published great-circle figures', () => {
+  // Reference values from the WGS84 ellipsoid; a sphere is within about 0.5%.
+  for (const [a, b, km] of [['TPE', 'NRT', 2182], ['JFK', 'LHR', 5554], ['SIN', 'JFK', 15349], ['TPE', 'SFO', 10380]]) {
+    const d = distanceKm(airport(a), airport(b));
+    assert.ok(Math.abs(d - km) / km < 0.006, `${a}-${b}: ${d}`);
+  }
+});
+
+test('map centre keeps Pacific routes whole', () => {
+  assert.ok(Math.abs(centreLongitude([121, -122]) - 179.5) < 0.01);
+  assert.ok(Math.abs(centreLongitude([121, 100, 60, 0]) - 60.5) < 0.01);
+});
+
+test('duration across the date line and overnight', () => {
+  const sfo = one(SAMPLE.find((r) => r['Flight Flighty ID'] === 'b01'));
+  assert.equal(sfo.duration, 11 * 60 + 25 - 10 - 31); // lands "before" it left
+  assert.equal(sfo.arrDelay, -31);
+  const syd = one(SAMPLE.find((r) => r['Flight Flighty ID'] === 'b08'));
+  assert.equal(syd.duration, 7 * 60 + 35 - 9 + 12);
+});
+
+test('a flight over a daylight-saving change', () => {
+  const f = one(flight('x', 'UAL', '1', 'SFO', 'JFK', '2024-03-09T22:00', '2024-03-10T07:30'));
+  assert.equal(f.duration, 330); // the clock moved: 6:30 on the wall, 5:30 in the air
+});
+
+test('diverted, canceled and upcoming flights', () => {
+  const d = one(SAMPLE.find((r) => r['Flight Flighty ID'] === 'c02'));
+  assert.equal(d.landed, 'LGW');
+  assert.equal(d.arrDelay, null);
+  assert.equal(d.duration, 5 * 60 + 10);
+  assert.ok(Math.abs(d.km - distanceKm(airport('IST'), airport('LGW'))) < 1e-9);
+  assert.equal(one(SAMPLE.find((r) => r['Flight Flighty ID'] === 'c04')).status, 'canceled');
+  assert.equal(one(SAMPLE.find((r) => r['Flight Flighty ID'] === 'z01')).status, 'upcoming');
+});
+
+test('contradictory times are flagged, not guessed at', () => {
+  const f = one(flight('x', 'EVA', '1', 'TPE', 'NRT', '2024-01-02T10:00', '2024-01-02T14:00', { 'Gate Arrival (Actual)': '2024-01-01T14:00' }));
+  assert.equal(f.duration, null);
+  assert.equal(f.arrDelay, null);
+  assert.match(f.issues[0], /Check times/);
+});
+
+test('columns: any order, some missing, unknown ones listed', () => {
+  const header = [...HEADER].reverse().filter((h) => !/PNR|Tail/.test(h)).concat('Lounge');
+  const r = readFlighty(toCsv(SAMPLE, header));
+  assert.equal(r.flights.length, SAMPLE.length);
+  assert.deepEqual(r.unknownColumns, ['Lounge']);
+  assert.deepEqual(r.missingColumns.sort(), ['PNR', 'Tail Number']);
+  assert.equal(r.flights[0].notes, 'Fuji on the left, "clear", first snow\nof the season');
+  assert.throws(() => readFlighty('a,b\n1,2'), /From/);
+  assert.throws(() => readFlighty('From,To\nTPE,NRT'), /date/);
+  assert.throws(() => readFlighty(''), /empty/);
+});
+
+test('bad rows are skipped with a reason; odd ones come in with a warning', () => {
+  const ok = SAMPLE[0];
+  const r = readFlighty(toCsv([ok, { ...ok }, { ...ok, 'From': '', 'Flight Flighty ID': 'q1' }, flight('q2', 'EVA', '1', 'TPE', 'QQQ', '2024-01-01T01:00', '2024-01-01T02:00'),
+    { 'From': 'TPE', 'To': 'NRT', 'Date': 'soon' }, flight('q3', 'QXZ', '1', 'TPE', 'NRT', '2024-01-01T01:00', '2024-01-01T05:00', { 'Landing (Actual)': '25:99' })]));
+  assert.equal(r.flights.length, 3);
+  assert.deepEqual(r.skipped.map((s) => s.row), [3, 4, 6]);
+  assert.match(r.warnings.find((w) => w.row === 5).why, /QQQ/);
+  assert.equal(r.warnings.filter((w) => w.row === 7).length, 2);
+});
+
+test('importing the same file twice changes nothing', () => {
+  const a = importAll(SAMPLE);
+  assert.equal(a.plan.added, SAMPLE.length);
+  const b = importAll(SAMPLE, a.records);
+  assert.deepEqual([b.plan.added, b.plan.updated, b.plan.unchanged, b.plan.put.length], [0, 0, SAMPLE.length, 0]);
+});
+
+test('re-import keeps edits, keeps deletions, and updates the rest', () => {
+  const a = importAll(SAMPLE);
+  const at = (rs, fid) => rs.find((r) => r.imported?.flightyId === fid);
+  const recs = a.records.map((r) => (r === at(a.records, 'a01') ? { ...r, edits: { seat: '1A', notes: null } } : r === at(a.records, 'a02') ? { ...r, deleted: true } : r));
+  const rows = SAMPLE.map((r) => (['a01', 'a02', 'a03'].includes(r['Flight Flighty ID']) ? { ...r, 'Dep Gate': 'Z9' } : r)).filter((r) => r['Flight Flighty ID'] !== 'a05');
+  const b = importAll(rows, recs);
+  assert.deepEqual([b.plan.added, b.plan.updated, b.plan.stillDeleted, b.plan.notInFile], [0, 2, 1, 1]);
+  const f = derive(at(b.records, 'a01'), NOW);
+  assert.deepEqual([f.seat, f.notes, f.depGate], ['1A', null, 'Z9']);
+  assert.equal(at(b.records, 'a02').deleted, true);
+  assert.ok(at(b.records, 'a05'), 'a flight missing from the file is kept');
+});
+
+test('a flight added by hand is joined, not doubled, when Flighty has it too', () => {
+  const manual = { id: 'h1', imported: null, edits: { date: '2022-03-04', airline: 'EVA', number: '198', from: 'TPE', to: 'NRT', seat: '99Z' }, deleted: false };
+  const { plan, records } = importAll([SAMPLE[0]], [manual]);
+  assert.deepEqual([plan.added, plan.updated, records.length], [0, 1, 1]);
+  assert.deepEqual(records[0].edits, { seat: '99Z' });
+});
+
+test('files without Flighty ids still match by date, number and airports', () => {
+  const header = HEADER.filter((h) => !/ID$/.test(h));
+  const go = (records) => planImport(readFlighty(toCsv(SAMPLE, header)).flights, records, id);
+  const first = go([]);
+  assert.equal(go(first.put).unchanged, SAMPLE.length);
+});
+
+test('an edit equal to the imported value is dropped', () => {
+  assert.deepEqual(pruneEdits({ seat: '1A' }, { seat: '1A', notes: null, cabin: 'First' }), { cabin: 'First' });
+});
+
+test('totals, punctuality and shares', () => {
+  const all = importAll(SAMPLE).records.map((r) => derive(r, NOW));
+  const list = stats.flown(all);
+  assert.equal(list.length, SAMPLE.length - 2); // one canceled, one upcoming
+  const t = stats.totals(list);
+  assert.equal(t.noDuration, 0);
+  assert.equal(t.flights, 24);
+  assert.equal(stats.trend(list).reduce((x, s) => x + s.count, 0), 24);
+  assert.equal(stats.trend(stats.flown(all, '2023'), '2023').length, 12);
+  const p = stats.punctuality(list);
+  assert.equal(p.n, 23); // the diverted one has no comparable arrival
+  assert.equal(p.bands.reduce((x, b) => x + b.count, 0), p.n);
+  assert.equal(p.onTime + p.late, p.n);
+  // 28, 95, 151, 38, 16, 47, 22 and 18 minutes late
+  assert.equal(p.late, 8);
+  assert.equal(p.averageLate, (28 + 95 + 151 + 38 + 16 + 47 + 22 + 18) / 8);
+  assert.equal(p.worst[0].code, 'UA 2210');
+  const s = stats.split(list, 'seatType');
+  assert.equal(s.n + s.unknown, 24);
+  const r = stats.records(list);
+  assert.equal(`${r.longest.from}${r.longest.to}`, 'JFKTPE');
+  assert.equal(r.tail.count, 3);
+});
+
+test('trend fills years with no flights', () => {
+  const rows = [flight('1', 'EVA', '1', 'TPE', 'NRT', '2019-01-01T01:00', '2019-01-01T05:00'), flight('2', 'EVA', '1', 'TPE', 'NRT', '2022-01-01T01:00', '2022-01-01T05:00')];
+  assert.deepEqual(stats.trend(importAll(rows).records.map((r) => derive(r, NOW))).map((s) => s.count), [1, 0, 0, 1]);
+});
+
+test('backup round-trips and damaged ones are refused', () => {
+  const recs = importAll(SAMPLE).records;
+  recs[0] = { ...recs[0], edits: { seat: '1A', notes: null }, deleted: true };
+  assert.deepEqual(readBackup(makeBackup(recs, 'mi')).records, recs);
+  assert.equal(readBackup(makeBackup(recs, 'mi')).units, 'mi');
+  assert.throws(() => readBackup('nope'), /isn’t/);
+  assert.throws(() => readBackup('{"format":"flight-log-backup","version":2,"flights":[]}'), /newer/);
+  assert.throws(() => readBackup('{"format":"flight-log-backup","version":1,"flights":[{"id":"a","edits":{"from":"TPE"}}]}'), /Flight 1/);
+});
+
+test('airline codes: ICAO, IATA and unknown', () => {
+  assert.equal(airline('EVA').name, 'EVA Air');
+  assert.equal(airline('BR').icao, 'EVA');
+  assert.equal(airline('constructor').unknown, true);
+});
+
+test('the offline file list matches docs/', () => {
+  execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/stamp-sw.mjs', import.meta.url)), '--check'], { stdio: 'pipe' });
+});

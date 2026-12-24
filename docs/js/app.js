@@ -1,0 +1,146 @@
+import { h, toast, hideToast } from './dom.js';
+import { loadRef } from './ref.js';
+import { derive } from './flight.js';
+import * as store from './store.js';
+import { overview } from './views/overview.js';
+import { flights } from './views/flights.js';
+import { stats } from './views/stats.js';
+import { detail } from './views/detail.js';
+import { edit } from './views/edit.js';
+import { importer } from './views/importer.js';
+import { settings } from './views/settings.js';
+
+const TABS = ['overview', 'flights', 'stats'];
+const VIEWS = { overview, flights, stats, settings, import: importer, new: edit, flight: detail, edit };
+const view = document.getElementById('view');
+const tabs = document.getElementById('tabs');
+
+const nav = navigator;
+const ios = /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+const installed = nav.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+/** What every view gets: the data, the choices made so far, and the ways to change them. */
+const app = {
+  records: [],
+  flights: [], // derived, newest first, without deleted ones
+  units: 'km',
+  changedAt: null,
+  backupAt: null,
+  year: null, // shared by Overview and Stats; null is all time
+  filter: { q: '', airline: '', airport: '', year: '' },
+  listShown: 0,
+  needsInstall: ios && !installed,
+
+  go(hash) { location.hash = hash; },
+  /** Leave this page for good: it won't be there on the way back. `flash` is a message for the next page. */
+  replace(hash, ...flash) {
+    pending = flash.length ? flash : null;
+    history.replaceState({ i: at }, '', `#${hash}`);
+    render();
+  },
+  back(fallback, ...flash) {
+    if (at === 0) { app.replace(fallback, ...flash); return; }
+    pending = flash.length ? flash : null;
+    history.back();
+  },
+  refresh() { render(true); },
+  get needsBackup() { return app.records.length > 0 && (app.changedAt ?? 0) > (app.backupAt ?? 0); },
+
+  async save(list) {
+    const at = Date.now();
+    await store.saveRecords(list, at);
+    if (list.length) app.changedAt = at;
+    const m = new Map(app.records.map((r) => [r.id, r]));
+    for (const r of list) m.set(r.id, r);
+    app.records = [...m.values()];
+    rederive();
+  },
+  async setMeta(key, value) { await store.saveMeta(key, value); app[key] = value; },
+  async replaceAll(records, units) {
+    const at = Date.now();
+    await store.replaceAll(records, units, at);
+    Object.assign(app, { records, units, changedAt: at, backupAt: records.length ? at : null, year: null, filter: { q: '', airline: '', airport: '', year: '' } });
+    rederive();
+  },
+};
+
+function rederive() {
+  const now = Date.now();
+  app.flights = app.records.filter((r) => !r.deleted).map((r) => derive(r, now)).sort((a, b) => b.sort - a.sort);
+}
+
+// ---- moving between views
+const scrolls = new Map();
+let current = null;
+let at = history.state?.i ?? 0; // how many pages back the first one is
+let pending = null;
+
+function parse() {
+  const raw = decodeURIComponent(location.hash.slice(1));
+  const [, name, id] = /^(flight|edit)-(.+)$/.exec(raw) ?? [null, raw, null];
+  return Object.hasOwn(VIEWS, name) && (id || !['flight', 'edit'].includes(name)) ? { name, id } : { name: 'overview', id: null };
+}
+
+function render(keepScroll = false) {
+  const route = parse();
+  const key = `${route.name}-${route.id ?? ''}`;
+  if (current && !keepScroll) scrolls.set(current, scrollY);
+  const y = keepScroll ? scrollY : scrolls.get(key) ?? 0;
+  const back = !keepScroll && scrolls.has(key);
+  const changed = current !== key;
+  current = key;
+  if (!back && !keepScroll) app.listShown = 0;
+  view.className = `v-${route.name}`;
+  view.replaceChildren(VIEWS[route.name](app, route.id));
+  tabs.hidden = !TABS.includes(route.name);
+  for (const a of tabs.children) a.setAttribute('aria-current', a.hash === `#${route.name}` ? 'page' : 'false');
+  document.title = `${view.querySelector('h1')?.textContent ?? 'Flight log'} | Flight log`;
+  if (changed) view.focus({ preventScroll: true });
+  scrollTo(0, TABS.includes(route.name) || keepScroll ? y : 0);
+  if (!keepScroll) {
+    hideToast();
+    if (pending) toast(...pending);
+    pending = null;
+  }
+}
+
+addEventListener('hashchange', () => {
+  if (history.state?.i == null) history.replaceState({ i: ++at }, '');
+  else at = history.state.i;
+  render();
+});
+if (history.state?.i == null) history.replaceState({ i: 0 }, '');
+history.scrollRestoration = 'manual';
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !current) return;
+  // An upcoming flight may have left since the app was last looked at.
+  const before = app.flights.map((f) => f.status).join();
+  rederive();
+  if (!/^(edit|new|import)/.test(current) && before !== app.flights.map((f) => f.status).join()) render(true);
+});
+
+// ---- offline copy and updates
+async function serviceWorker() {
+  if (!('serviceWorker' in nav)) return;
+  const reg = await nav.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  const offer = () => {
+    if (!reg.waiting || !nav.serviceWorker.controller) return;
+    toast('An update is ready.', { label: 'Update now', run: () => {
+      nav.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+      reg.waiting?.postMessage('activate');
+    } }, 0);
+  };
+  offer();
+  reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', offer));
+}
+
+try {
+  const [saved] = await Promise.all([store.load(), loadRef()]);
+  Object.assign(app, saved);
+  rederive();
+  render();
+  nav.storage?.persist?.().catch(() => {});
+} catch (e) {
+  view.replaceChildren(h('div', { class: 'page' }, h('h1', {}, 'Your flight log didn’t open'), h('p', {}, `Close the app and open it again. If you’re in Private Browsing, use a normal tab. (${e.message})`)));
+}
+serviceWorker().catch(() => {});

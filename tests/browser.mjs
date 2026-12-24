@@ -1,0 +1,222 @@
+// Walks through the whole app at iPhone size: node tests/browser.mjs
+// Needs Playwright with Chromium. This is not Safari; see the README for what to check on a phone.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { SAMPLE, toCsv, many } from './fixture.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const { serve } = require('./server.cjs');
+const csv = (rows) => ({ name: 'FlightyExport-2026-12-24.csv', mimeType: 'text/csv', buffer: Buffer.from(toCsv(rows)) });
+const phone = devices['iPhone 13'];
+const problems = [];
+const browser = await chromium.launch();
+
+async function start(name, options = {}, overrides = {}) {
+  const site = await serve(0, overrides);
+  const context = await browser.newContext({ ...phone, deviceScaleFactor: 1, ...options });
+  context.setDefaultTimeout(10000);
+  const page = await context.newPage();
+  page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && problems.push(`${name}: ${m.text()}`));
+  context.on('request', (r) => { if (!r.url().startsWith(site.url) && !/^(data|blob):/.test(r.url())) problems.push(`${name}: outside request ${r.url()}`); });
+  await page.goto(site.url);
+  await page.waitForSelector('h1');
+  return { site, context, page };
+}
+const importFile = async (page, rows) => {
+  await page.evaluate(() => { location.hash = 'import'; });
+  await page.setInputFiles('#csv', csv(rows));
+};
+const headline = (page) => page.locator('.headline').first().innerText();
+const go = async (page, hash, h1) => { await page.evaluate((x) => { location.hash = x; }, hash); await page.getByRole('heading', { level: 1, name: h1 }).waitFor(); };
+
+async function main() {
+  const { site, page, context } = await start('main');
+  assert.match(await headline(page), /Bring in your flights/);
+
+  // A wrong file is refused and changes nothing.
+  await page.evaluate(() => { location.hash = 'import'; });
+  await page.setInputFiles('#csv', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') });
+  await page.getByText('doesn’t look like a Flighty export').waitFor();
+
+  await importFile(page, SAMPLE);
+  await page.getByRole('button', { name: 'Import 26 flights' }).click();
+  await page.getByText('Imported 26 flights.').waitFor();
+  assert.match(await headline(page), /^24 flights/);
+  await page.getByRole('button', { name: '2023', exact: true }).click();
+  assert.match(await headline(page), /^9 flights/);
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByRole('heading', { name: '2023 by month' }).waitFor();
+  await page.getByRole('button', { name: 'All time' }).click();
+  assert.match(await headline(page), /^65% on time/);
+
+  // A ranking leads to its flights.
+  await page.getByRole('button', { name: /^Cathay Pacific/ }).click();
+  await page.getByText('4 flights found.').waitFor();
+  assert.equal(await page.locator('.strip').count(), 4);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByRole('searchbox').fill('narita b-17811');
+  await page.getByText('3 flights found.').waitFor();
+  await page.getByRole('searchbox').fill('br198 23k');
+  await page.getByText('1 flight found.').waitFor();
+
+  // Details, and text from the file is shown as text.
+  await page.locator('.strip').click();
+  await page.getByRole('heading', { level: 1, name: 'BR 198' }).waitFor();
+  assert.match(await page.locator('.notes').innerText(), /"clear", first snow\nof the season/);
+  await page.getByText('ZZTEST').waitFor();
+
+  // Edit; an unfinished edit survives leaving; then save.
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await page.getByLabel('Seat', { exact: true }).fill('1a');
+  await page.goBack();
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await page.getByText('Picked up where you left off.').waitFor();
+  assert.equal(await page.getByLabel('Seat', { exact: true }).inputValue(), '1A');
+  await page.getByLabel('Notes').fill('<img src=x onerror=alert(1)>');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('Changes saved.').waitFor();
+  await page.getByText('1A, Window').waitFor();
+  assert.equal(await page.locator('.notes img').count(), 0);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByText('1 flight found.').or(page.getByText('0 flights found.')).waitFor();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+
+  // Delete, undo, delete again.
+  const first = page.locator('.strip', { hasText: 'CI 52' });
+  await first.click();
+  for (const undo of [true, false]) {
+    await page.getByRole('button', { name: 'Delete flight' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete flight' }).click();
+    await page.getByText('Flight deleted.').waitFor();
+    assert.equal(await first.count(), 0);
+    if (undo) { await page.getByRole('button', { name: 'Undo' }).click(); await first.click(); }
+  }
+
+  // Add by hand, with the airline typed into the flight number.
+  await page.getByRole('link', { name: 'Add flight' }).click();
+  await page.getByRole('button', { name: 'Add flight' }).click();
+  await page.getByText('three-letter code of the departure airport').waitFor();
+  await page.getByLabel('Departure date').fill('2021-05-05');
+  await page.getByLabel('Flight number').fill('jl802');
+  await page.getByLabel('From', { exact: true }).fill('tpe');
+  await page.getByLabel('To', { exact: true }).fill('nrt');
+  await page.getByRole('button', { name: 'Add flight' }).click();
+  await page.getByRole('heading', { level: 1, name: 'JL 802' }).waitFor();
+  await page.getByText('Added by hand.').waitFor();
+
+  // Import again: the edit, the deletion and the added flight all hold.
+  await importFile(page, SAMPLE.map((r) => (r['Flight Flighty ID'] === 'a01' ? { ...r, 'Dep Gate': 'D9' } : r)));
+  await page.getByText('Deleted by you, staying deleted').waitFor();
+  await page.getByRole('button', { name: 'Import 1 flight' }).click();
+  await page.getByText('Imported 1 flight.').waitFor();
+  assert.match(await headline(page), /^24 flights/);
+  await go(page, 'flights', 'Flights');
+  await page.getByRole('searchbox').fill('1a br198');
+  await page.getByText('1 flight found.').waitFor();
+  await page.locator('.strip').first().click();
+  await page.getByText('Terminal 2, Gate D9').waitFor();
+  await page.getByText('1A, Window').waitFor();
+
+  // Units.
+  await go(page, 'settings', 'Settings');
+  await page.getByRole('button', { name: 'Miles' }).click();
+
+  // Back up, erase, restore.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Back up' }).click()]);
+  const backup = readFileSync(await download.path());
+  await page.getByText(/Last backup:/).waitFor();
+  await page.getByRole('button', { name: 'Erase everything' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Erase everything' }).click();
+  await page.getByText('0 flights on this device.').waitFor();
+  await page.setInputFiles('#restore', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.getByText('isn’t a Flight log backup').waitFor();
+  await page.setInputFiles('#restore', { name: 'b.json', mimeType: 'application/json', buffer: backup });
+  await page.getByText('Restored 26 flights.').waitFor();
+  await page.getByText('CI 52 SYD to TPE').waitFor(); // still listed as deleted
+  await go(page, 'overview', 'Flight log');
+  assert.match(await headline(page), /^24 flights/);
+  await page.getByText(' mi').first().waitFor();
+
+  // Offline, after a full reload.
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  site.close();
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator('.headline').waitFor();
+  assert.match(await headline(page), /^24 flights/);
+  await context.close();
+  console.log('ok  import, stats, search, edit, delete, add, re-import, backup, restore, offline');
+}
+
+async function update() {
+  const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
+  const files = {};
+  const { page, site, context } = await start('update', {}, files);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  files['/sw.js'] = sw.replace(/VERSION = '\w+'/, "VERSION = 'next'");
+  await page.reload();
+  await page.getByText('An update is ready.').waitFor();
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Update now' }).click()]);
+  await page.waitForSelector('h1');
+  await page.waitForFunction(async () => (await caches.keys()).join() === 'flight-log-next');
+  await context.close();
+  site.close();
+  console.log('ok  update offered and applied');
+}
+
+async function layout() {
+  for (const width of [320, 390, 430]) {
+    const { page, site, context } = await start(`layout ${width}`, { viewport: { width, height: 700 }, serviceWorkers: 'block' });
+    const long = { ...SAMPLE[0], 'Flight Flighty ID': 'long', 'Airline': 'ZQX', 'Flight': 'ZQX9999X', 'From': 'QQX', 'Notes': 'x'.repeat(300), 'Aircraft Type Name': 'A very long aircraft type name that goes on and on', 'Seat Type': 'Jumpseat' };
+    await importFile(page, [...SAMPLE, long]);
+    await page.getByRole('button', { name: /^Import 27/ }).click();
+    await page.locator('.headline').waitFor();
+    const id = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'long').id); }; }));
+    for (const hash of ['overview', 'flights', 'stats', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
+      await page.evaluate((x) => { location.hash = x; }, hash);
+      await page.waitForTimeout(120);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
+      if (over > 0) problems.push(`${hash} at ${width}px is ${over}px too wide`);
+      if (small.length) problems.push(`${hash}: small targets ${small.join(', ')}`);
+    }
+    await context.close();
+    site.close();
+  }
+  console.log('ok  no sideways scrolling at 320, 390 and 430 px');
+}
+
+async function speed() {
+  const { page, site, context } = await start('speed', { serviceWorkers: 'block' });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await importFile(page, many(1000));
+  await page.getByRole('button', { name: 'Import 1,000 flights' }).click();
+  await page.locator('.headline').waitFor();
+  const times = {};
+  const t0 = Date.now();
+  await page.reload();
+  await page.locator('.headline').waitFor();
+  times.open = Date.now() - t0;
+  for (const hash of ['flights', 'stats', 'overview']) {
+    times[hash] = await page.evaluate((x) => new Promise((ok) => { const t = performance.now(); location.hash = x; requestAnimationFrame(() => setTimeout(() => ok(Math.round(performance.now() - t)))); }), hash);
+  }
+  for (const [k, v] of Object.entries(times)) if (v > (k === 'open' ? 3000 : 600)) problems.push(`slow with 1,000 flights: ${k} took ${v} ms`);
+  await context.close();
+  site.close();
+  console.log('ok  1,000 flights at a quarter of this CPU, ms:', JSON.stringify(times));
+}
+
+const results = await Promise.allSettled([main(), update(), layout(), speed()]);
+await browser.close();
+for (const r of results) if (r.status === 'rejected') problems.push(r.reason.stack);
+if (problems.length) { console.error(problems.join('\n\n')); process.exit(1); }
+console.log('All browser checks passed.');
+process.exit(0);
