@@ -151,6 +151,39 @@ export function history(flights, f) {
   ].filter((r) => r.all);
 }
 
+/** Everything on the page for one year. */
+export function review(flights, year) {
+  const list = flown(flights, year);
+  const last = flown(flights, String(year - 1));
+  const p = punctuality(list);
+  const stamps = new Map();
+  const seen = new Set();
+  const airports = new Set();
+  const byTime = flown(flights).sort((a, b) => a.sort - b.sort);
+  const earlier = byTime.filter((f) => f.date < year);
+  for (const f of earlier) for (const [code, ap] of [[f.from, f.fromAp], [f.landed, f.landedAp]]) { airports.add(code); if (ap?.country) seen.add(ap.country); }
+  const added = new Set();
+  for (const f of byTime.filter((x) => x.date.startsWith(year))) {
+    for (const code of [f.from, f.landed]) if (!airports.has(code)) added.add(code);
+    const country = f.landedAp?.country;
+    if (country) {
+      const s = stamps.get(country) ?? { country, code: f.landed, date: (f.arrWall ?? f.date).slice(0, 10), count: 0, first: earlier.length > 0 && !seen.has(country) };
+      s.count++;
+      stamps.set(country, s);
+    }
+    // Setting out from somewhere means you'd been there already.
+    if (f.fromAp?.country && !stamps.has(f.fromAp.country)) seen.add(f.fromAp.country);
+  }
+  const known = list.filter((f) => f.arrDelay != null);
+  return {
+    list, t: totals(list), before: last.length ? totals(last) : null,
+    records: records(list), punctuality: p, stamps: [...stamps.values()],
+    // In the first year on record every airport would be new, which says nothing.
+    newAirports: earlier.length ? [...added] : null,
+    delays: { n: p.n, onTime: p.onTime, late: p.late, lost: sum(known, (f) => (f.arrDelay > ON_TIME_MIN ? f.arrDelay : 0)), saved: sum(known, (f) => Math.max(0, -f.arrDelay)) },
+  };
+}
+
 export function records(list) {
   const far = list.filter((f) => f.km > 0).sort((a, b) => b.km - a.km);
   const long = list.filter((f) => f.duration).sort((a, b) => b.duration - a.duration);

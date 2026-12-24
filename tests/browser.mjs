@@ -140,8 +140,45 @@ async function main() {
   await page.getByRole('button', { name: /^TPE to NRT/ }).click();
   await page.getByText('5 flights found.').waitFor();
 
-  // Units.
+  // A year in review, and the picture to share.
+  await go(page, 'overview', 'Flight log');
+  await page.getByRole('button', { name: '2023', exact: true }).click();
+  await page.getByRole('link', { name: /^2023\s*Year in review/ }).click();
+  await page.getByRole('heading', { level: 1, name: '2023 in review' }).waitFor();
+  const label = await page.locator('.year-card canvas').getAttribute('aria-label');
+  assert.match(label, /^2023, year in review\. Distance: [\d,]+ km\. Flights: \d+\. On board: \d+ h\. Countries & regions: \d+\./);
+  await page.waitForTimeout(900);
+  const [shared] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Share this page' }).click()]);
+  const png = readFileSync(await shared.path());
+  assert.equal(shared.suggestedFilename(), 'flight-log-2023.png');
+  assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 1080, 1500]);
+  await page.getByRole('button', { name: '2022', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: '2022 in review' }).waitFor();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Flight log' }).waitFor();
+  await page.getByRole('button', { name: 'All time' }).click();
+
+  // Light or dark, whatever the phone says, and kept after a reload.
   await go(page, 'settings', 'Settings');
+  const ground = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor, document.querySelector('meta[name=theme-color]').content, localStorage.getItem('theme')]);
+  const DARK = ['dark', 'rgb(11, 17, 29)', '#0b111d'];
+  const LIGHT = ['light', 'rgb(243, 246, 251)', '#f3f6fb'];
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  assert.deepEqual(await ground(), [...DARK, 'dark']);
+  await page.reload();
+  await page.getByRole('button', { name: 'Dark', exact: true, pressed: true }).waitFor();
+  assert.deepEqual(await ground(), [...DARK, 'dark']);
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(100);
+  assert.deepEqual(await ground(), [...LIGHT, 'light']);
+  await page.getByRole('button', { name: 'Automatic' }).click();
+  assert.deepEqual(await ground(), [...DARK, 'auto']);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light'); // the news arrives with the next frame
+  assert.deepEqual(await ground(), [...LIGHT, 'auto']);
+
+  // Units.
   await page.getByRole('button', { name: 'Miles' }).click();
 
   // Back up, erase, restore.
@@ -230,14 +267,14 @@ async function layout() {
     await page.locator('.headline').waitFor();
     const id = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'long').id); }; }));
     const plain = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'b03').id); }; }));
-    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
+    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'year-2023', 'year-2022', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
       await page.evaluate((x) => { location.hash = x; }, hash);
       await page.waitForTimeout(120);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
-      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
+      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd, .stamp span')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
       if (split.length) problems.push(`${hash} at ${width}px breaks a value across lines: ${split.join(', ')}`);
-      const spill = await page.evaluate(() => [...document.querySelectorAll('.panel, .pass')].filter((e) => [...e.querySelectorAll('td, th, dd, b, strong, small')].some((x) => x.offsetParent && x.getBoundingClientRect().right > e.getBoundingClientRect().right - 4)).map((e) => e.textContent.slice(0, 40)));
+      const spill = await page.evaluate(() => [...document.querySelectorAll('.panel, .pass, .stamp')].filter((e) => [...e.querySelectorAll('td, th, dd, b, strong, small')].some((x) => x.offsetParent && x.getBoundingClientRect().right > e.getBoundingClientRect().right - 4)).map((e) => e.textContent.slice(0, 40)));
       if (spill.length) problems.push(`${hash} at ${width}px spills out of its panel: ${spill.join(' | ')}`);
       if (over > 0) problems.push(`${hash} at ${width}px is ${over}px too wide`);
       if (small.length) problems.push(`${hash}: small targets ${small.join(', ')}`);
@@ -260,7 +297,7 @@ async function speed() {
   await page.reload();
   await page.locator('.headline').waitFor();
   times.open = Date.now() - t0;
-  for (const hash of ['flights', 'stats', 'overview']) {
+  for (const hash of ['flights', 'stats', 'year-2023', 'overview']) {
     times[hash] = await page.evaluate((x) => new Promise((ok) => { const t = performance.now(); location.hash = x; requestAnimationFrame(() => setTimeout(() => ok(Math.round(performance.now() - t)))); }), hash);
   }
   for (const [k, v] of Object.entries(times)) if (v > (k === 'open' ? 3000 : 600)) problems.push(`slow with 1,000 flights: ${k} took ${v} ms`);

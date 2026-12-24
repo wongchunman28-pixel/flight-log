@@ -22,8 +22,9 @@ Plain HTML, CSS and JavaScript modules in `docs/`, with no build step.
 | `js/csv.js`, `js/import.js` | Read a Flighty CSV by column name; work out what an import changes |
 | `js/store.js` | IndexedDB. Each record keeps Flighty's values and your edits apart, so an import never overwrites an edit or brings back a deleted flight |
 | `js/flight.js`, `js/timetable.js`, `js/time.js`, `js/geo.js` | Durations, delays and distances from local airport times |
-| `js/stats.js` | Every number on Overview and Stats |
-| `js/globe.js`, `js/map.js`, `js/charts.js`, `js/views/` | What you see |
+| `js/stats.js` | Every number on Overview, Stats and the year in review |
+| `js/globe.js`, `js/map.js`, `js/charts.js`, `js/yearcard.js`, `js/views/` | What you see. The year card is a picture, so that sharing it needs no server |
+| `js/theme.js` | Light, dark or automatic |
 | `sw.js` | Offline copy |
 
 After changing anything in `docs/`, run `node scripts/stamp-sw.mjs`, or phones won't notice the update.

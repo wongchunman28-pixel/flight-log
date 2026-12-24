@@ -33,9 +33,13 @@ export function strip(f, units, href = `#flight-${encodeURIComponent(f.id)}`) {
 }
 
 export function yearPicker(app, years) {
-  const chip = (y, label) => h('button', { type: 'button', 'aria-pressed': String(app.year === y), onclick: () => { app.year = y; app.refresh(); } }, label);
   if (app.year && !years.includes(app.year)) app.year = null;
-  const row = h('div', { class: 'chips', role: 'group', 'aria-label': 'Period' }, chip(null, 'All time'), years.map((y) => chip(y, y)));
+  return chipRow([[null, 'All time'], ...years.map((y) => [y, y])], app.year, (y) => { app.year = y; app.refresh(); });
+}
+
+/** One choice in a row that scrolls sideways: [value, label] pairs. */
+export function chipRow(options, chosen, pick) {
+  const row = h('div', { class: 'chips', role: 'group', 'aria-label': 'Period' }, options.map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(v === chosen), onclick: () => pick(v) }, label)));
   requestAnimationFrame(() => {
     const on = row.querySelector('[aria-pressed=true]');
     if (on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;

@@ -16,7 +16,6 @@ export function atlas(detail) {
   }
   return outlines.get(detail);
 }
-export const night = matchMedia('(prefers-color-scheme: dark)');
 
 /**
  * routes: [{ from, to, count }], each end { code, lat, lon }.
@@ -146,8 +145,8 @@ export function routeMap({ routes, label, min = 230, max = 380, single = false }
   const sizes = new ResizeObserver(() => draw(false));
   sizes.observe(box);
   if (!document.fonts.check('600 12px Inter')) document.fonts.load('600 12px Inter').then(() => draw(true), () => {});
-  const onTheme = () => { if (canvas.isConnected) draw(true); else night.removeEventListener('change', onTheme); };
-  night.addEventListener('change', onTheme);
+  const onTheme = () => { if (canvas.isConnected) draw(true); else removeEventListener('themechange', onTheme); };
+  addEventListener('themechange', onTheme);
   return box;
 }
 

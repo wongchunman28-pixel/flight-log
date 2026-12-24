@@ -25,11 +25,26 @@ function append(el, children) {
 }
 
 const ICONS = {
+  share: 'M12 15V4M8 7.5 12 3.5l4 4M7 11H5.5v9h13v-9H17',
   back: 'M14.5 5.5 8 12l6.5 6.5',
   edit: 'M5 19l1-4L16 5l3 3L9 18z',
   settings: 'M4 8h9M19 8h1M4 16h1M11 16h9M13 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 16a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 };
 export const icon = (name) => s('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
+
+/** Hand a file to the share sheet, or download it. False if the owner backed out. */
+export async function shareFile(file) {
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) {
+      if (e.name === 'AbortError') return false;
+      // Sharing isn't allowed here after all; fall through to a download.
+    }
+  }
+  const url = URL.createObjectURL(file);
+  h('a', { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
 
 const toastEl = () => document.getElementById('toast');
 let timer;

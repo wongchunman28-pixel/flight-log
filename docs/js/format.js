@@ -29,6 +29,7 @@ export const level = (min) => (min <= 0 ? 'good' : min <= 15 ? 'warn' : 'bad');
 
 const day = (opts) => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }); return (d) => f.format(Date.parse(`${d}T00:00Z`)); };
 export const shortDate = day({ day: 'numeric', month: 'short', year: 'numeric' });
+export const dayMonth = day({ day: 'numeric', month: 'short' });
 export const weekday = day({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 export const clock = (wall) => wall.slice(11, 16);
 export const stamp = (ms) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms);

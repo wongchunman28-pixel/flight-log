@@ -5,6 +5,7 @@ import { globe } from '../globe.js';
 import { num, distance, plural } from '../format.js';
 import { EARTH_KM } from '../geo.js';
 import { strip, yearPicker, installNote, panel, head } from './parts.js';
+import { yearLink } from './year.js';
 
 const settingsLink = () => h('a', { class: 'round', href: '#settings', 'aria-label': 'Settings' }, icon('settings'));
 
@@ -27,6 +28,7 @@ export function overview(app) {
       gaps.length > 0 && h('p', { class: 'fine' }, `Not counted: ${gaps.join(' and ')}.`),
       app.needsBackup && h('p', { class: 'fine' }, app.backupAt ? 'You’ve made changes since your last backup. ' : 'You haven’t made a backup yet. ', h('a', { href: '#settings' }, 'Back up')),
       next && h('section', {}, h('h2', {}, 'Next flight'), h('div', { class: 'sky' }, strip(next, app.units, '#next'))),
+      yearLink(app),
       latest.length > 0 && h('section', {}, h('h2', {}, app.year ? `Latest in ${app.year}` : 'Latest flights'), h('div', { class: 'panel list' }, latest.map((f) => strip(f, app.units))))));
 }
 

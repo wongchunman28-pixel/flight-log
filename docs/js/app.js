@@ -10,9 +10,11 @@ import { next } from './views/next.js';
 import { edit } from './views/edit.js';
 import { importer } from './views/importer.js';
 import { settings } from './views/settings.js';
+import { year } from './views/year.js';
 
 const TABS = ['overview', 'flights', 'stats'];
-const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit };
+const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year };
+const WITH_ID = ['flight', 'edit', 'year'];
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 
@@ -84,8 +86,8 @@ let pending = null;
 
 function parse() {
   const raw = decodeURIComponent(location.hash.slice(1));
-  const [, name, id] = /^(flight|edit)-(.+)$/.exec(raw) ?? [null, raw, null];
-  return Object.hasOwn(VIEWS, name) && (id || !['flight', 'edit'].includes(name)) ? { name, id } : { name: 'overview', id: null };
+  const [, name, id] = /^(flight|edit|year)-(.+)$/.exec(raw) ?? [null, raw, null];
+  return Object.hasOwn(VIEWS, name) && (id || !WITH_ID.includes(name)) ? { name, id } : { name: 'overview', id: null };
 }
 
 function render(keepScroll = false) {

@@ -5,6 +5,7 @@ import { airport, countryName } from '../ref.js';
 import { num, inUnits, distance, duration, delayText, plural, shortDate } from '../format.js';
 import { EARTH_KM, MOON_KM } from '../geo.js';
 import { yearPicker, facts, panel, head } from './parts.js';
+import { yearLink } from './year.js';
 
 let metric = 'count';
 
@@ -29,7 +30,7 @@ export function stats(app) {
       punctualitySection(list, section),
       seatSection(list, section),
       splitSection(list, section),
-      milestoneSection(app, list, section)));
+      milestoneSection(app, list, section), yearLink(app)));
 }
 
 function trendSection(app, list, section) {

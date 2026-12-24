@@ -14,6 +14,7 @@ import * as stats from '../docs/js/stats.js';
 import { readSeat } from '../docs/js/seat.js';
 import { timetable, clocks, utcLabel } from '../docs/js/timetable.js';
 import { change, level } from '../docs/js/format.js';
+import { machineLines } from '../docs/js/yearcard.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
@@ -234,6 +235,31 @@ test('timetable: a diversion, a cancellation, bad and missing times are not comp
   const bare = { 'Date': '2030-05-20', 'Airline': 'EVA', 'Flight': '11', 'From': 'TPE', 'To': 'LAX', 'Flight Flighty ID': 'n' };
   assert.deepEqual([timetable(one(bare)).departure, timetable(one(bare)).arrival], [[], []]);
   assert.deepEqual([change(0), change(-31), change(95), level(0), level(15), level(16)], ['On time', '31m early', '1h 35m late', 'good', 'warn', 'bad']);
+});
+
+test('review: a year, its stamps, delays and what was new', () => {
+  const all = importAll(SAMPLE).records.map((r) => derive(r, NOW));
+  const r = stats.review(all, '2023');
+  assert.deepEqual([r.t.flights, r.before.flights, r.delays.n, r.delays.onTime, r.delays.late], [9, 6, 9, 7, 2]);
+  assert.equal(r.delays.lost, 151 + 38);
+  assert.equal(r.delays.saved, 31 + 9 + 5);
+  // Landings by country in order; the date is the local one on arrival.
+  assert.deepEqual(r.stamps.map((s) => [s.country, s.code, s.date, s.count, s.first]), [['US', 'SFO', '2023-01-14', 2, true], ['TW', 'TPE', '2023-01-23', 3, false], ['JP', 'NRT', '2023-04-28', 2, false], ['SG', 'SIN', '2023-09-12', 1, true], ['AU', 'SYD', '2023-09-14', 1, true]]);
+  assert.deepEqual(r.newAirports, ['SFO', 'JFK', 'HND', 'OKA', 'SIN', 'SYD']);
+  // The first year on record has nothing to compare with, and nothing is called new.
+  const first = stats.review(all, '2022');
+  assert.deepEqual([first.before, first.newAirports, first.stamps.some((s) => s.first)], [null, null, false]);
+  // A diverted flight stamps where it landed; a canceled one doesn't count.
+  const d = stats.review(all, '2024');
+  assert.equal(d.stamps.find((s) => s.country === 'GB').code, 'LGW');
+  assert.equal(d.t.flights, 5);
+});
+
+test('year card: two lines of 36 characters, whatever the totals', () => {
+  const t = { flights: 1234, countries: Array(120) };
+  const [a, b] = machineLines('2023', t, ['TPE', 'NRT', 'HKG', 'LHR', 'CDG', 'SFO', 'JFK', 'SIN'], '1,234,567 km');
+  assert.equal(a, 'P<2023<<TPE<NRT<HKG<LHR<CDG<SFO<JFK<');
+  assert.equal(b, '1234FLIGHTS<1234567KM<120COUNTRIES<<');
 });
 
 test('history counts up to a flight and in all', () => {

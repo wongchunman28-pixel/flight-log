@@ -1,7 +1,7 @@
 /* Cool near-white ground, soft raised panels, thin large figures, one sky-blue surface per page. */
 @font-face { font-family: Inter; src: url(fonts/inter-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --ground: #f3f6fb; --surface: #fff; --panel: linear-gradient(180deg, #fff, #fafcff); --edge: #fff; --ink: #10131a; --soft: #616a7c; --hair: #e4eaf3; --fill: #edf2fa;
   --shadow: 0 1px 2px rgb(36 66 120 / .05), 0 14px 32px -14px rgb(36 66 120 / .18);
   --accent: #2f66e0; --on-accent: #fff; --good: #0a7d57; --bad: #c0362c; --track: #e6edf9;
@@ -12,18 +12,18 @@
   --bar: rgb(243 246 251 / .8);
   --c1: #2f66e0; --c2: #0a9468; --c3: #b87400; --c4: #8a57d6; --c5: #6b7486; --seat1: #dee7fb; --seat2: #b8cbf5; --seat3: #8dabee; --on-seat: #fff;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #0b111d; --surface: #151d2e; --panel: linear-gradient(180deg, #182135, #141c2d); --edge: #222d45; --ink: #eef2fa; --soft: #9aa6bd; --hair: #263149; --fill: #1e293f;
-    --shadow: 0 14px 32px -14px rgb(0 0 0 / .6);
-    --accent: #86abff; --on-accent: #0b111d; --good: #4fcf9c; --bad: #ff9a8f; --track: #26324b;
-    --sky: linear-gradient(155deg, #1b2a4e 0%, #234386 55%, #2c56b8 100%); --sky-ink: #fff; --sky-soft: #d3e0ff; --sky-line: #a9c4ff;
-    --water-a: #14213c; --water-b: #0e1830; --land: #33435f; --land-under: #0a1122; --route: #86abff; --route-start: #4fcf9c; --tag: #eef2fa; --tag-shadow: rgb(0 0 0 / .5); --warn: #f2b765;
-    --pass: linear-gradient(170deg, #1a2747 0%, #203a72 55%, #2a51aa 100%); --pass-hair: rgb(211 224 255 / .2); --pass-good: #5fe0ac; --pass-bad: #ffab9f; --pass-warn: #ffc987;
-    --sea-a: #0f2a52; --sea-b: #0b2047; --sea-c: #0d3a78; --ground-land: #1c3f6d; --shore: rgb(120 178 255 / .5); --border: rgb(120 178 255 / .2); --grid: rgb(120 178 255 / .12); --glow: rgb(72 160 255 / .85); --glow-soft: rgb(56 132 240 / .32); --glow-none: rgb(40 110 220 / 0); --halo: rgb(120 178 255 / .28); --dot-edge: #dcebff;
-    --bar: rgb(11 17 29 / .78);
-    --c1: #5c8df2; --c2: #1fa57a; --c3: #c08422; --c4: #a273e0; --c5: #8b95ae; --seat1: #202f4d; --seat2: #2d4371; --seat3: #3c5b9a; --on-seat: #0b111d;
-  }
+/* Set on the page by js/theme.js, and on single surfaces that are dark either way. */
+[data-theme=dark] {
+  color-scheme: dark;
+  --ground: #0b111d; --surface: #151d2e; --panel: linear-gradient(180deg, #182135, #141c2d); --edge: #222d45; --ink: #eef2fa; --soft: #9aa6bd; --hair: #263149; --fill: #1e293f;
+  --shadow: 0 14px 32px -14px rgb(0 0 0 / .6);
+  --accent: #86abff; --on-accent: #0b111d; --good: #4fcf9c; --bad: #ff9a8f; --track: #26324b;
+  --sky: linear-gradient(155deg, #1b2a4e 0%, #234386 55%, #2c56b8 100%); --sky-ink: #fff; --sky-soft: #d3e0ff; --sky-line: #a9c4ff;
+  --water-a: #14213c; --water-b: #0e1830; --land: #33435f; --land-under: #0a1122; --route: #86abff; --route-start: #4fcf9c; --tag: #eef2fa; --tag-shadow: rgb(0 0 0 / .5); --warn: #f2b765;
+  --pass: linear-gradient(170deg, #1a2747 0%, #203a72 55%, #2a51aa 100%); --pass-hair: rgb(211 224 255 / .2); --pass-good: #5fe0ac; --pass-bad: #ffab9f; --pass-warn: #ffc987;
+  --sea-a: #0f2a52; --sea-b: #0b2047; --sea-c: #0d3a78; --ground-land: #1c3f6d; --shore: rgb(120 178 255 / .5); --border: rgb(120 178 255 / .2); --grid: rgb(120 178 255 / .12); --glow: rgb(72 160 255 / .85); --glow-soft: rgb(56 132 240 / .32); --glow-none: rgb(40 110 220 / 0); --halo: rgb(120 178 255 / .28); --dot-edge: #dcebff;
+  --bar: rgb(11 17 29 / .78);
+  --c1: #5c8df2; --c2: #1fa57a; --c3: #c08422; --c4: #a273e0; --c5: #8b95ae; --seat1: #202f4d; --seat2: #2d4371; --seat3: #3c5b9a; --on-seat: #0b111d;
 }
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--ground); }
@@ -194,7 +194,7 @@ button.rank { cursor: pointer; }
 .more { min-height: 44px; border: 0; padding: 0; margin-bottom: -10px; background: none; color: var(--accent); font-weight: 500; cursor: pointer; }
 .share-bar { display: flex; gap: 2px; height: 28px; }
 .share-bar i { flex: 1 1 0; border-radius: 4px; padding-left: 9px; font-size: 13px; font-weight: 600; font-style: normal; line-height: 28px; color: #fff; min-width: 3px; }
-@media (prefers-color-scheme: dark) { .share-bar i { color: #0b111d; } }
+[data-theme=dark] .share-bar i { color: #0b111d; }
 .share-bar i:empty { padding: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 14px; color: var(--soft); }
 .legend li { display: flex; align-items: center; gap: 7px; }
@@ -285,7 +285,27 @@ summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border
 .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
 .ref .link { min-height: 44px; margin: -10px 0; color: inherit; font-size: 15px; font-weight: 500; letter-spacing: 0; text-decoration: underline; text-underline-offset: 3px; }
 .pnr { font-variant-numeric: slashed-zero; }
-.bar-title { margin-right: auto; padding-left: 14px; font-size: 17px; font-weight: 500; }
+.bar-title { margin-right: auto; padding-left: 14px; font-size: 17px; font-weight: 500; letter-spacing: 0; }
+
+.columns { overflow: visible; }
+
+/* A year in review: one passport page that is dark in both themes, then stamps */
+.year-card { overflow: hidden; margin-top: 4px; border-radius: 26px; background: #11214a; box-shadow: var(--shadow); }
+.year-card canvas { display: block; width: 100%; aspect-ratio: 360 / 500; }
+.year-link { display: flex; align-items: center; gap: 16px; margin-top: 30px; padding: 16px 20px; border-radius: 24px; background: linear-gradient(120deg, #0d1730, #1b3778); color: var(--ink); text-decoration: none; }
+.year-link b { font-size: 34px; font-weight: 200; line-height: 1.1; letter-spacing: -.04em; }
+.year-link span { flex: 1; font-weight: 500; line-height: 1.4; }
+.year-link small { display: block; font-weight: 400; color: var(--sky-soft); }
+.stamps { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; margin: 0; padding: 6px 4px; }
+.stamp { display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 104px; padding: 12px 14px; border: 2px solid; outline: 1px solid; outline-offset: -6px; border-radius: 12px; text-align: center; line-height: 1.3; transform: rotate(var(--turn)); }
+.stamp b { font-size: 16px; font-weight: 600; text-wrap: balance; }
+.stamp span { font-size: 13px; font-weight: 500; }
+.stamp small { font-size: 13px; color: inherit; }
+.shape1 { border-radius: 52px; padding-inline: 20px; }
+.shape2 { border-radius: 26px 6px; }
+.ink0 { color: var(--accent); } .ink1 { color: var(--good); } .ink2 { color: var(--bad); } .ink3 { color: var(--warn); } .ink4 { color: var(--soft); }
+.big { margin: 0 0 16px; color: var(--soft); line-height: 1.35; }
+.big b { font-size: 38px; font-weight: 300; line-height: 1.15; letter-spacing: -.035em; color: var(--ink); }
 
 /* Next flight */
 .until { padding: 18px 4px 2px; }

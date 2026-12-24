@@ -1,4 +1,4 @@
-import { h, toast, confirmDialog } from '../dom.js';
+import { h, toast, confirmDialog, shareFile } from '../dom.js';
 import { makeBackup, readBackup } from '../store.js';
 import { merged } from '../flight.js';
 import { airline } from '../ref.js';
@@ -7,20 +7,6 @@ import { shortDate, stamp, plural } from '../format.js';
 import { today } from '../time.js';
 import { backBar, panel } from './parts.js';
 
-async function shareOrDownload(name, text) {
-  const file = new File([text], name, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return true; } catch (e) {
-      if (e.name === 'AbortError') return false;
-      // Sharing isn't allowed here after all; fall through to a download.
-    }
-  }
-  const url = URL.createObjectURL(file);
-  h('a', { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  return true;
-}
-
 export function settings(app) {
   const live = app.flights.length;
   const deleted = app.records.filter((r) => r.deleted);
@@ -28,7 +14,7 @@ export function settings(app) {
 
   const backup = async () => {
     const made = Date.now();
-    if (!await shareOrDownload(`flight-log-${today()}.json`, makeBackup(app.records, app.units))) return;
+    if (!await shareFile(new File([makeBackup(app.records, app.units)], `flight-log-${today()}.json`, { type: 'application/json' }))) return;
     await app.setMeta('backupAt', made);
     app.refresh();
     toast('Backup made. Check that you can find it in Files.');
@@ -57,10 +43,13 @@ export function settings(app) {
   };
   const unit = (u, label) => h('button', { type: 'button', 'aria-pressed': String(app.units === u), onclick: async () => { await app.setMeta('units', u); app.refresh(); } }, label);
 
+  const look = (k, label) => h('button', { type: 'button', 'aria-pressed': String(window.theme.choice === k), onclick: () => { window.theme.set(k); app.refresh(); } }, label);
+
   const section = (title, ...body) => h('section', {}, h('h2', {}, title), panel(body));
   const ext = (href, text) => h('a', { href }, text);
 
   return h('div', {}, backBar(app, 'overview'), h('div', { class: 'page' }, h('h1', {}, 'Settings'),
+    section('Appearance', h('div', { class: 'segmented', role: 'group', 'aria-label': 'Appearance' }, look('auto', 'Automatic'), look('light', 'Light'), look('dark', 'Dark')), h('p', { class: 'fine' }, 'Automatic follows your iPhone.')),
     section('Flights', h('p', {}, `${plural(live, 'flight')} on this device.`), h('div', { class: 'stack' }, h('a', { class: 'btn primary', href: '#import' }, 'Import from Flighty'), h('a', { class: 'btn', href: '#new' }, 'Add a flight by hand'))),
     section('Backup',
       h('p', {}, 'Your flights are only on this device. Deleting the app deletes them, and iOS can clear them if space runs low, so keep a copy in Files.'),
