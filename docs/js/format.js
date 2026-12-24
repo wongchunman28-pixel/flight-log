@@ -35,3 +35,10 @@ export const dayMonth = day({ day: 'numeric', month: 'short' });
 export const weekday = day({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 export const clock = (wall) => wall.slice(11, 16);
 export const stamp = (ms) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms);
+
+const MAKERS = /^(Airbus|Boeing|Embraer|Bombardier|ATR|De Havilland(?: Canada)?|McDonnell Douglas|COMAC|Sukhoi|Fokker|Saab|British Aerospace|Cessna|Mitsubishi)\s+(.+)$/i;
+/** "Boeing 787-9" as its maker and type. The type alone when the maker isn't one of these. */
+export function aircraft(name) {
+  const [, maker = '', type = name || ''] = MAKERS.exec(name ?? '') ?? [];
+  return { maker, type };
+}

@@ -28,9 +28,9 @@ export function overview(app) {
       h('dl', { class: 'panel figures' }, figure('On board', num(t.minutes / 60), 'h'), figure('Airports', num(t.airports)), figure('Countries & regions', num(t.countries.length))),
       gaps.length > 0 && h('p', { class: 'fine' }, `Not counted: ${gaps.join(' and ')}.`),
       app.needsBackup && h('p', { class: 'fine' }, app.backupAt ? 'You’ve made changes since your last backup. ' : 'You haven’t made a backup yet. ', h('a', { href: '#settings' }, 'Back up')),
-      next && h('section', {}, h('h2', {}, 'Next flight'), h('div', { class: 'sky' }, strip(next, app.units, { href: '#next', news: true }))),
+      next && h('section', {}, h('h2', {}, 'Next flight'), h('div', { class: 'sky' }, strip(next, { href: '#next', news: true, plane: false }))),
       yearLink(app),
-      latest.length > 0 && h('section', {}, h('h2', {}, app.year ? `Latest in ${app.year}` : 'Latest flights'), h('div', { class: 'panel list' }, latest.map((f) => strip(f, app.units))))));
+      latest.length > 0 && h('section', {}, h('h2', {}, app.year ? `Latest in ${app.year}` : 'Latest flights'), h('div', { class: 'panel list' }, latest.map((f) => strip(f))))));
 }
 
 function empty(app) {

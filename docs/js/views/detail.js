@@ -1,5 +1,5 @@
 import { h, icon, confirmDialog } from '../dom.js';
-import { num, hm, change, level } from '../format.js';
+import { num, hm, change, level, aircraft } from '../format.js';
 import { timetable, clocks, utcLabel } from '../timetable.js';
 import { history } from '../stats.js';
 import { openFlights } from '../filter.js';
@@ -72,11 +72,10 @@ function durationSection(t) {
     facts(rows)));
 }
 
-const MAKERS = /^(Airbus|Boeing|Embraer|Bombardier|ATR|De Havilland(?: Canada)?|McDonnell Douglas|COMAC|Sukhoi|Fokker|Saab|British Aerospace|Cessna|Mitsubishi)\s+(.+)$/i;
 function aircraftSection(f) {
-  const [, maker, type] = MAKERS.exec(f.aircraft ?? '') ?? [];
+  const { maker, type } = aircraft(f.aircraft);
   const codes = f.line && !f.line.unknown && [f.line.iata, f.line.icao].filter(Boolean).join(' / ');
-  const rows = [['Airline', f.line?.name], ['Airline codes', codes], ['Manufacturer', maker], ['Type', type ?? f.aircraft], ['Tail number', f.tail]];
+  const rows = [['Airline', f.line?.name], ['Airline codes', codes], ['Manufacturer', maker], ['Type', type], ['Tail number', f.tail]];
   return rows.some(([, v]) => v) ? section('Aircraft', panel(facts(rows))) : null;
 }
 

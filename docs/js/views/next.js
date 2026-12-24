@@ -23,7 +23,7 @@ export function next(app) {
     stages.length > 0 && h('section', {}, h('h2', {}, 'Schedule'), panel(h('ol', { class: 'timeline' }, stages.map(([label, wall, where]) => h('li', {}, h('time', {}, wallTime(f, wall)), h('span', {}, label, where && h('small', {}, where)))))),
       h('p', { class: 'fine' }, `Local time at each airport.${f.duration ? ` ${duration(f.duration)} in all.` : ''} These are the times you imported or typed in, not live ones, so check with the airline before you leave.`)),
     h('div', { class: 'stack' }, h('a', { class: 'btn', href: `#flight-${encodeURIComponent(f.id)}` }, 'All details')),
-    later.length > 0 && h('section', {}, h('h2', {}, 'After that'), h('div', { class: 'panel list' }, later.map((x) => strip(x, app.units))))));
+    later.length > 0 && h('section', {}, h('h2', {}, 'After that'), h('div', { class: 'panel list' }, later.map((x) => strip(x))))));
 }
 
 /** Time left until departure. Without a departure time, or the airport's zone, it can only count days. */

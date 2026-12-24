@@ -1,6 +1,6 @@
 // Keeps the whole app on the device. The block below is written by scripts/stamp-sw.mjs.
 /* files */
-const VERSION = 'f1c10e03b4ef';
+const VERSION = 'e3db1cbed994';
 const FILES = [
   "./",
   "app.css",
