@@ -3,6 +3,7 @@ import { strip, head } from './parts.js';
 import { plural, MONTHS } from '../format.js';
 import { countryName } from '../ref.js';
 import { blankFilter, matches, WHEN } from '../filter.js';
+import { icaoType } from '../aircraft.js';
 
 const PAGE = 60;
 const haystacks = new WeakMap();
@@ -10,7 +11,7 @@ function haystack(f) {
   let t = haystacks.get(f);
   if (!t) {
     t = [f.code, f.code.replace(' ', ''), f.airline, f.number && `${f.airline ?? ''}${f.number}`, f.line?.name, `${f.from}-${f.landed}`, f.from, f.to, f.divertedTo, f.fromAp?.city, f.toAp?.city, f.fromAp?.place, f.toAp?.place, f.fromAp?.name, f.toAp?.name, f.landedAp?.city,
-      f.aircraft, f.tail, f.seat, f.cabin, f.reason, f.pnr, f.notes, f.date].filter(Boolean).join(' ').toLowerCase();
+      f.aircraft, icaoType(f.aircraft), f.tail, f.seat, f.cabin, f.reason, f.pnr, f.notes, f.date].filter(Boolean).join(' ').toLowerCase();
     haystacks.set(f, t);
   }
   return t;

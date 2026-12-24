@@ -1,5 +1,6 @@
 import { h, icon } from '../dom.js';
-import { shortDate, clock, hm, delayText, aircraft } from '../format.js';
+import { shortDate, clock, hm, change, delayText } from '../format.js';
+import { shortType } from '../aircraft.js';
 import { dayShift } from '../time.js';
 import { ON_TIME_MIN } from '../flight.js';
 
@@ -21,21 +22,21 @@ export function status(f) {
 
 /**
  * One flight as a strip: who and when on top, the leg below. The middle says the same thing all down
- * a list: the aircraft above the line and the time on board below it, unless the flight never got
- * there. With `news` it says how the flight went instead of the time.
+ * a list: the time on board and the aircraft, unless the flight never got there. With `news` it says
+ * how the flight went instead of the time.
  */
 export function strip(f, { href = `#flight-${encodeURIComponent(f.id)}`, news = false, plane = true } = {}) {
   let st = status(f);
   if (!news && st?.[0] !== 'bad') st = null;
-  const line = h('i', { class: 'line', 'aria-hidden': 'true' });
-  const { maker, type } = aircraft(f.aircraft);
+  const type = plane && f.status !== 'canceled' && shortType(f.aircraft);
+  const late = news && plane && st && !st[0] && f.arrDelay > 0; // tight, to leave room for the aircraft
   return h('a', { class: `strip ${f.status}`, href },
     h('span', { class: 'strip-top' }, h('b', {}, f.code || 'Flight'), h('span', {}, f.line?.name !== f.code ? f.line?.name : ''), h('time', { datetime: f.date }, shortDate(f.date))),
     h('span', { class: 'leg' },
-      h('span', { class: 'ap' }, f.from), plane && type ? h('span', { class: 'over-line' }, h('span', { class: 'plane' }, maker && h('span', { class: 'maker' }, `${maker} `), type), line) : line, h('span', { class: 'ap' }, f.to)),
+      h('span', { class: 'ap' }, f.from), h('i', { class: 'line', 'aria-hidden': 'true' }), h('span', { class: 'ap' }, f.to)),
     h('span', { class: 'strip-times' },
       h('span', {}, wallTime(f, f.depWall)),
-      h('span', { class: st ? `mid ${st[0]}` : 'mid' }, st ? st[1] : f.duration ? hm(f.duration) : ''),
+      h('span', { class: st ? `mid ${st[0]}` : 'mid' }, late ? change(f.arrDelay) : st ? st[1] : f.duration ? hm(f.duration) : '', type && h('span', { class: 'plane' }, type)),
       h('span', {}, wallTime(f, f.arrWall))));
 }
 

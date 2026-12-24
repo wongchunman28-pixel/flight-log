@@ -145,10 +145,10 @@ label:has(+ .file:focus-visible) { outline: 3px solid var(--accent); outline-off
 .line::after { content: ""; position: absolute; right: 0; top: -2.75px; width: 7px; height: 7px; border-radius: 50%; background: var(--route); }
 .canceled .line, .upcoming .line { background: repeating-linear-gradient(90deg, var(--route) 0 4px, transparent 4px 9px); }
 .canceled { --route: var(--soft); }
-.over-line { flex: 1; min-width: 0; position: relative; display: flex; }
-.plane { position: absolute; inset: auto 0 5px; text-align: center; font-size: 13px; line-height: 16px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip-times { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; min-height: 23px; }
-.strip-times .mid { font-weight: 400; color: var(--soft); }
+.strip-times > :not(.mid) { flex: none; }
+.strip-times .mid { font-weight: 400; color: var(--soft); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plane { margin-left: 10px; font-weight: 400; color: var(--soft); }
 .sky .strip-times .mid { font-weight: 500; }
 .good { color: var(--good) !important; }
 .bad { color: var(--bad) !important; }
@@ -437,7 +437,9 @@ dialog .actions button:first-child { background: var(--fill) !important; }
   .countdown { column-gap: 12px; }
   .countdown b { font-size: 46px; }
   .ends b { font-size: 40px; }
-  .maker { display: none; }
+  .strip-times { gap: 8px; }
+  .strip-times .mid { font-size: 14px; }
+  .plane { margin-left: 7px; }
   .ends { column-gap: 14px; }
   .places { font-size: 14px; }
   .own { white-space: normal; }

@@ -12,6 +12,7 @@ import { readFlighty, planImport, pruneEdits } from '../docs/js/import.js';
 import { makeBackup, readBackup } from '../docs/js/store.js';
 import * as stats from '../docs/js/stats.js';
 import { readSeat } from '../docs/js/seat.js';
+import { aircraft, icaoType, shortType } from '../docs/js/aircraft.js';
 import { timetable, clocks, utcLabel } from '../docs/js/timetable.js';
 import { change, level } from '../docs/js/format.js';
 import { milestones, moonTrip } from '../docs/js/milestones.js';
@@ -369,6 +370,19 @@ test('airline codes: ICAO, IATA and unknown', () => {
   assert.deepEqual(airline('TGW'), { icao: 'TGW', name: 'Scoot', iata: 'TR' });
   assert.deepEqual(['TR', 'LX', 'QF', 'CA', 'KA', 'MI', '9C', 'JL', 'CX', 'VZ'].map((c) => airline(c).icao), ['TGW', 'SWR', 'QFA', 'CCA', 'HDA', 'SLK', 'CQH', 'JAL', 'CPA', 'TVJ']);
   assert.equal(airline('constructor').unknown, true);
+});
+
+test('aircraft: ICAO type codes, and none where the name leaves it open', () => {
+  const codes = {
+    'Boeing 787-8': 'B788', 'Boeing 787-9 Dreamliner': 'B789', 'Boeing 787-10': 'B78X', 'Boeing 777-300ER': 'B77W', 'Boeing 777-300': 'B773', 'Boeing 777-200ER': 'B772', 'Boeing 777-200LR': 'B77L',
+    'Boeing 737-800': 'B738', 'Boeing 737-8K5': 'B738', 'Boeing 737 MAX 8': 'B38M', 'Boeing 737 MAX 10': 'B3XM', 'Boeing 747-400': 'B744', 'Boeing 747-8': 'B748', 'Boeing 757-200': 'B752', 'Boeing 767-300ER': 'B763',
+    'Airbus A320': 'A320', 'Airbus A320neo': 'A20N', 'Airbus A321neo': 'A21N', 'Airbus A321XLR': 'A21N', 'Airbus A330-300': 'A333', 'Airbus A330-900neo': 'A339', 'Airbus A350-900': 'A359', 'Airbus A350-1000': 'A35K', 'Airbus A380-800': 'A388', 'Airbus A220-300': 'BCS3',
+    'Embraer 190': 'E190', 'Embraer E195-E2': 'E295', 'Bombardier CRJ-900': 'CRJ9', 'De Havilland Canada Dash 8-400': 'DH8D', 'ATR 72-600': 'AT76', 'McDonnell Douglas MD-11': 'MD11', b789: 'B789',
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(codes).map((k) => [k, icaoType(k)])), codes);
+  for (const open of ['Airbus A330', 'Boeing 787', 'Embraer 175', 'ATR 72', 'Balloon', '', null]) assert.equal(icaoType(open), '');
+  assert.deepEqual(['Airbus A330', 'Boeing 787 Dreamliner', 'Embraer 175', 'Balloon', null].map(shortType), ['A330', '787 Dreamliner', 'Embraer 175', 'Balloon', '']);
+  assert.deepEqual(aircraft('Boeing 787-9'), { maker: 'Boeing', type: '787-9' });
 });
 
 test('the offline file list matches docs/', () => {

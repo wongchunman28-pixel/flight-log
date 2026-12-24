@@ -1,5 +1,6 @@
 import { h, icon, confirmDialog } from '../dom.js';
-import { num, hm, change, level, aircraft } from '../format.js';
+import { num, hm, change, level } from '../format.js';
+import { aircraft } from '../aircraft.js';
 import { timetable, clocks, utcLabel } from '../timetable.js';
 import { history } from '../stats.js';
 import { openFlights } from '../filter.js';
