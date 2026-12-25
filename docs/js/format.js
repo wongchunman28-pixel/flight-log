@@ -34,6 +34,7 @@ export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', '
 const day = (opts) => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }); return (d) => f.format(Date.parse(`${d}T00:00Z`)); };
 export const shortDate = day({ day: 'numeric', month: 'short', year: 'numeric' });
 export const dayMonth = day({ day: 'numeric', month: 'short' });
+export const monthYear = day({ month: 'long', year: 'numeric' });
 export const weekday = day({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 /** From one day to another, saying no more than it has to: 2–6 May 2023, 28 Apr – 6 May 2023. */
 export function dates(a, b) {

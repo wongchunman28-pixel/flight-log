@@ -27,7 +27,8 @@ Plain HTML, CSS and JavaScript modules in `docs/`, with no build step.
 | `js/globe.js`, `js/map.js`, `js/charts.js`, `js/views/` | What you see |
 | `js/picture.js`, `js/yearcard.js`, `js/flightcard.js` | The year and a single flight as pictures, so that sharing them needs no server |
 | `js/milestones.js`, `js/filter.js` | Which flight passed each mark; which flights a list shows |
-| `js/worldmap.js` | The full-screen map |
+| `js/worldmap.js`, `js/replay.js` | The full-screen map, and playing your flights on it in order |
+| `js/sky.js` | Where the sun stands along a flight, as an estimate |
 | `js/theme.js` | Light, dark or automatic |
 | `sw.js` | Offline copy |
 

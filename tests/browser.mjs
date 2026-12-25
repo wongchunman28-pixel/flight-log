@@ -254,6 +254,11 @@ async function main() {
   await page.getByRole('heading', { level: 1, name: 'Share this flight' }).waitFor();
   await page.waitForTimeout(1200);
   assert.ok(await page.locator('.flight-card canvas').evaluate((c) => c.toDataURL().length) > 200000); // the globe is on it
+  await go(page, 'next', 'Next flight');
+  await page.getByText('For the sunrise').waitFor();
+  await go(page, 'map', 'Map');
+  await page.getByRole('button', { name: 'Replay flights' }).click();
+  await page.getByText(/^Flight 2 of/).waitFor();
   await context.close();
   console.log('ok  import, stats, search, edit, delete, add, re-import, backup, restore, offline');
 }
@@ -611,6 +616,97 @@ async function sharing() {
   console.log('ok  the picture of one flight, with the date and seat hidden until asked for');
 }
 
+/** The sun on the page of a flight, and where to sit on the next one. */
+async function outside() {
+  const { page, site, context } = await start('outside', { serviceWorkers: 'block' });
+  await importFile(page, SAMPLE);
+  await page.getByRole('button', { name: /^Import 26/ }).click();
+  await page.locator('.headline').waitFor();
+  const part = page.locator('section', { has: page.getByRole('heading', { name: 'Out of the window' }) });
+  const open = async (code) => { await go(page, 'flights', 'Flights'); await page.getByRole('searchbox').fill(code); await page.waitForFunction((x) => { const all = document.querySelectorAll('.strip'); return all.length === 1 && all[0].textContent.startsWith(x); }, code); await page.locator('.strip').click(); await page.getByRole('heading', { level: 1, name: code }).waitFor(); };
+  await open('BR 68');
+  assert.match(await part.innerText(), /Right windows, your side\s+LHR 22:01\s+21:23 TPE\s+Sunrise\s+Straight ahead\s+\d\d:\d\d London time\s+\d+h \d+m after take off\s+Sunset\s+On the right, your side\s+\d\d:\d\d Taipei time[\s\S]*Sun on the right[\s\S]*Daylight[\s\S]*Night[\s\S]*estimate/);
+  assert.match(await part.locator('svg').getAttribute('aria-label'), /^Sun on the right for .*; sunrise straight ahead .*; sunset on the right .* after take off\.$/);
+  assert.equal(await part.locator('.sun').count(), 1);
+  await open('CX 408'); // all in the dark
+  assert.match(await part.innerText(), /Night\s+1h/);
+  assert.ok(!/yellow|Daylight|Sunset/.test(await part.innerText()));
+  await go(page, 'flights', 'Flights');
+  await page.getByRole('searchbox').fill('');
+  await page.locator('.strip.canceled').first().click();
+  await page.getByRole('link', { name: 'Edit' }).waitFor();
+  assert.equal(await part.count(), 0); // canceled
+  await go(page, 'next', 'Next flight');
+  assert.match(await part.innerText(), /For the sunrise\s+Sit on the right\s+\d\d:\d\d Los Angeles time[\s\S]*For shade\s+Sit on the left\s+Sun on the right[\s\S]*Your seat, 9A, is on the left\./);
+  await context.close();
+  site.close();
+  console.log('ok  sunrise, sunset and seat advice');
+}
+
+/** Playing the flights on the map: it runs, stops, goes where the slider says, and leaves the map as it was. */
+async function replaying() {
+  const { page, site, context } = await start('replaying', { serviceWorkers: 'block' });
+  await importFile(page, SAMPLE);
+  await page.getByRole('button', { name: /^Import 26/ }).click();
+  await page.locator('.headline').waitFor();
+  await go(page, 'map', 'Map');
+  await page.waitForTimeout(700);
+  const picture = () => page.locator('.world canvas').evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let t = 7; for (let i = 0; i < d.length; i += 404) t = (t * 31 + d[i]) >>> 0; return t; });
+  const says = () => page.locator('.replay small').innerText();
+  const slider = page.getByRole('slider', { name: 'Flights so far' });
+  await page.getByRole('button', { name: 'Replay flights' }).click();
+  await page.waitForFunction(() => /^Flight 2 of 24/.test(document.querySelector('.replay small').textContent));
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const [words, seen] = [await says(), await picture()];
+  await page.waitForTimeout(400);
+  assert.deepEqual([await says(), await picture()], [words, seen]); // stands still
+  // The arrow keys go a flight at a time, and the distance adds up to the same as on Overview.
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.match(await slider.getAttribute('aria-valuetext'), /^June 2022, Flight 2 of 24, 4,363 km$/);
+  await page.waitForTimeout(100);
+  assert.notEqual(await picture(), seen);
+  // The map still moves, and a tap chooses nothing.
+  const still = await picture();
+  await page.mouse.move(200, 300);
+  await page.mouse.down();
+  await page.mouse.move(130, 330, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  assert.notEqual(await picture(), still);
+  for (let x = 40; x < 380; x += 35) await page.mouse.click(x, 330);
+  assert.equal(await page.locator('.sheet').isVisible(), false);
+  await slider.evaluate((e) => { e.value = 23.2; e.dispatchEvent(new Event('input')); });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).waitFor(); // stops by itself at the end
+  assert.match(await page.locator('.replay').innerText(), /^May 2026\s+Flight 24 of 24, 103,939 km$/);
+  await page.getByRole('button', { name: 'Close replay' }).click();
+  await page.getByRole('button', { name: 'Replay flights' }).waitFor();
+  assert.equal(await page.locator('.replay').isVisible(), false);
+  // One year plays that year only, and leaving in the middle is no trouble.
+  await page.getByRole('button', { name: '2025', exact: true }).click();
+  await page.getByRole('button', { name: 'Replay flights' }).click();
+  await page.waitForFunction(() => /^October 2025Flight \d of 2,/.test(document.querySelector('.replay div').textContent));
+  await go(page, 'flights', 'Flights');
+  await page.waitForTimeout(200);
+  // With reduced motion there is no line on its way: whole flights only.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await go(page, 'map', 'Map');
+  await page.getByRole('button', { name: 'All time' }).click();
+  await page.getByRole('button', { name: 'Replay flights' }).click();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.waitForTimeout(300);
+  await slider.evaluate((e) => { e.value = 6; e.dispatchEvent(new Event('input')); });
+  await page.waitForTimeout(100);
+  const six = [await says(), await picture()];
+  await slider.evaluate((e) => { e.value = 6.7; e.dispatchEvent(new Event('input')); });
+  await page.waitForTimeout(100);
+  assert.deepEqual([await says(), await picture()], six);
+  await context.close();
+  site.close();
+  console.log('ok  replay: play, pause, slider, one year, reduced motion');
+}
+
 async function layout() {
   for (const width of [320, 390, 430]) {
     const { page, site, context } = await start(`layout ${width}`, { viewport: { width, height: 700 }, serviceWorkers: 'block' });
@@ -623,10 +719,11 @@ async function layout() {
     for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'map', 'milestones', 'year-2023', 'year-2022', 'airport-TPE', 'airport-LGW', 'airport-QQX', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`, 'trips', `trip-${plain}`, `trip-${id}`, `share-${plain}`, `share-${id}`]) {
       await page.evaluate((x) => { location.hash = x; }, hash);
       await page.waitForTimeout(120);
+      if (hash === 'map') await page.getByRole('button', { name: 'Replay flights' }).click();
       if (hash.startsWith('trip-')) await page.getByRole('button', { name: 'Split or join trips' }).click(); // the busiest it gets
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && (e.closest('label') ?? e).getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
-      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd, .stamp span, .when button, .reached time, .outing-top > span, .outing-foot > span, .chain b, .pause .btn')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
+      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd, .stamp span, .when button, .reached time, .outing-top > span, .outing-foot > span, .chain b, .pause .btn, .replay b, .replay small, .ends-of span, .begin')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
       if (split.length) problems.push(`${hash} at ${width}px breaks a value across lines: ${split.join(', ')}`);
       const spill = await page.evaluate(() => [...document.querySelectorAll('.panel, .pass, .stamp')].filter((e) => [...e.querySelectorAll('td, th, dd, b, strong, small')].some((x) => x.offsetParent && x.getBoundingClientRect().right > e.getBoundingClientRect().right - 4)).map((e) => e.textContent.slice(0, 40)));
       if (spill.length) problems.push(`${hash} at ${width}px spills out of its panel: ${spill.join(' | ')}`);
@@ -654,13 +751,21 @@ async function speed() {
   for (const hash of ['flights', 'stats', 'milestones', 'map', 'year-2023', 'airport-TPE', 'trips', 'overview']) {
     times[hash] = await page.evaluate((x) => new Promise((ok) => { const t = performance.now(); location.hash = x; requestAnimationFrame(() => setTimeout(() => ok(Math.round(performance.now() - t)))); }), hash);
   }
+  // A replay of them all: every frame in time.
+  await go(page, 'map', 'Map');
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Replay flights' }).click();
+  await page.waitForTimeout(300);
+  times.replayFrame = await page.evaluate(() => new Promise((ok) => { const g = []; let l = performance.now(); const f = (t) => { g.push(t - l); l = t; if (g.length < 60) requestAnimationFrame(f); else ok(Math.round(g.sort((a, b) => a - b)[30])); }; requestAnimationFrame(f); }));
+  if (times.replayFrame > 50) problems.push(`the replay of 1,000 flights takes ${times.replayFrame} ms a frame`);
   for (const [k, v] of Object.entries(times)) if (v > (k === 'open' ? 3000 : 600)) problems.push(`slow with 1,000 flights: ${k} took ${v} ms`);
   await context.close();
   site.close();
   console.log('ok  1,000 flights at a quarter of this CPU, ms:', JSON.stringify(times));
 }
 
-const results = await Promise.allSettled([main(), upcoming(), anniversary(), update(), extras(), trips(), sharing(), layout(), speed()]);
+const results = await Promise.allSettled([main(), upcoming(), anniversary(), update(), extras(), trips(), sharing(), outside(), replaying(), layout()]);
+results.push(...await Promise.allSettled([speed()])); // by itself, or it would measure the other tests
 await browser.close();
 for (const r of results) if (r.status === 'rejected') problems.push(r.reason.stack);
 if (problems.length) { console.error(problems.join('\n\n')); process.exit(1); }

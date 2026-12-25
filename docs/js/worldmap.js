@@ -32,8 +32,9 @@ function pieces(detail) {
 /**
  * `start` is a view from before ({ x, y, k, chosen }), to come back to the same place.
  * `onpick` gets { airport } or { route }, or null when nothing is chosen.
+ * `flights`, oldest first, is for showing how far the map had come after some of them.
  */
-export function worldMap({ routes, label, start, onpick, onmove }) {
+export function worldMap({ routes, flights = [], label, start, onpick, onmove }) {
   const canvas = h('canvas', { role: 'img', 'aria-label': label });
   const airports = visited(routes).map((a) => ({ ...a, at: plane([a.lon, a.lat]) }));
   const lines = routes.map((r) => {
@@ -47,6 +48,25 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
   let view = start ?? null; // x, y: the point of the square at the middle of the screen; k: pixels per unit
   let chosen = start?.chosen ?? null;
   let frame = 0;
+  let part = null; // while replaying: { p, playing, tail }
+
+  const byEnds = new Map(lines.map((l) => [l.r.from.code + l.r.to.code, l]));
+  // Each flight with its line, and the points along it in the direction it was flown, not broken at the date line.
+  const flown = flights.map((f) => {
+    const back = f.from > f.landed;
+    const l = byEnds.get(back ? f.landed + f.from : f.from + f.landed);
+    return { l, back, from: f.from, to: f.landed };
+  });
+  const track = ({ l, back }) => {
+    const [a, b] = back ? [l.r.to, l.r.from] : [l.r.from, l.r.to];
+    const points = greatCircle(a, b, 128).map(plane);
+    let x = points[0][0];
+    return points.map(([px, py]) => { x += near(px - x); return [x, py]; });
+  };
+  const reached = new Map(); // which flight first touched each airport
+  flown.forEach(({ l, from, to }, i) => { if (l) for (const [c, at] of [[from, i], [to, i + 1]]) if (!(reached.get(c) <= at)) reached.set(c, at); });
+  // The land as it was last painted: during a replay only the lines change.
+  let ground = { key: '', canvas: null };
 
   const fit = () => {
     const points = lines.flatMap((l) => l.points);
@@ -69,17 +89,15 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
     frame = 0;
     if (!canvas.isConnected || !w) return;
     const { x, y, k } = view;
-    const dpr = Math.min(fingers.size ? 2 : 3, devicePixelRatio || 1);
+    const dpr = Math.min(fingers.size || part?.playing ? 2 : 3, devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(H * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(H * dpr);
     }
     const css = getComputedStyle(document.documentElement);
     const c = (n) => css.getPropertyValue(n).trim();
-    const g = canvas.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = c('--sea-b');
-    g.fillRect(0, 0, w, H);
+    const front = canvas.getContext('2d');
+    let g = front;
 
     const detail = k > 1.1 ? '50m' : '110m';
     const world = pieces(detail) ?? pieces('110m');
@@ -87,7 +105,20 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
     // The same world to the left and right, wherever it shows.
     const copies = [-1, 0, 1].map((n) => n * SIZE).filter((off) => (off + SIZE - x) * k + w / 2 > 0 && (off - x) * k + w / 2 < w);
     const place = (off) => g.setTransform(dpr * k, 0, 0, dpr * k, dpr * (w / 2 + (off - x) * k), dpr * (H / 2 - y * k));
-    for (const off of world ? copies : []) {
+    const key = [x, y, k, w, H, dpr, c('--sea-b'), detail, world === pieces(detail), !!world].join();
+    const same = part && ground.key === key;
+    if (part && !same) {
+      ground = { key, canvas: ground.canvas ?? h('canvas') };
+      ground.canvas.width = canvas.width;
+      ground.canvas.height = canvas.height;
+      g = ground.canvas.getContext('2d');
+    }
+    if (!same) {
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.fillStyle = c('--sea-b');
+      g.fillRect(0, 0, w, H);
+    }
+    for (const off of world && !same ? copies : []) {
       place(off);
       g.fillStyle = c('--ground-land');
       g.strokeStyle = c('--shore');
@@ -102,6 +133,13 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
       g.strokeStyle = c('--border');
       g.stroke(world.borders.p);
     }
+    if (part) {
+      g = front;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(ground.canvas, 0, 0);
+      drawPart(g, c, { copies, place, dpr });
+      return;
+    }
     const lit = ({ r }) => !chosen || (chosen.airport ? r.from.code === chosen.airport || r.to.code === chosen.airport : r === chosen.route || `${r.from.code}${r.to.code}` === chosen.routeKey);
     g.lineCap = 'round';
     g.strokeStyle = c('--route');
@@ -110,9 +148,15 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
       g.lineWidth = ((chosen && lit(l) ? 1 : 0) + 1.2 + 1.4 * Math.sqrt(l.r.count / most)) / k;
       for (const off of copies) { place(off); g.stroke(l.p); }
     }
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const active = (code) => !chosen || chosen.airport === code || lines.some((l) => lit(l) && (l.r.from.code === code || l.r.to.code === code));
-    const shown = airports.flatMap((a) => copies.map((off) => ({ a, on: active(a.code), px: (a.at[0] + off - x) * k + w / 2, py: (a.at[1] - y) * k + H / 2 }))).filter((p) => p.px > -20 && p.px < w + 20 && p.py > -20 && p.py < H + 20);
+    const shown = airports.flatMap((a) => copies.map((off) => ({ a, on: active(a.code), px: (a.at[0] + off - x) * k + w / 2, py: (a.at[1] - y) * k + H / 2 })));
+    drawAirports(g, c, dpr, shown.sort((p, q) => q.on - p.on));
+  };
+
+  /** Dots and codes, the most important first; one without clear space for its code waits until you zoom in. */
+  const drawAirports = (g, c, dpr, all) => {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const shown = all.filter((p) => p.px > -20 && p.px < w + 20 && p.py > -20 && p.py < H + 20);
     for (const { a, on, px, py } of [...shown].reverse()) {
       g.globalAlpha = on ? 1 : 0.35;
       g.beginPath();
@@ -123,12 +167,11 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
       g.strokeStyle = c('--dot-edge');
       g.stroke();
     }
-    // Codes, chosen and busiest first; one without clear space waits until you zoom in.
     g.font = '600 12px Inter, sans-serif';
     g.textBaseline = 'middle';
     const taken = [];
     const clash = (b) => taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
-    for (const { a, on, px, py } of [...shown].sort((p, q) => q.on - p.on)) {
+    for (const { a, on, px, py } of shown) {
       if (!on) continue;
       const tw = g.measureText(a.code).width;
       const spot = [[px + 9, py - 10], [px - 23 - tw, py - 10], [px - tw / 2 - 7, py - 29], [px - tw / 2 - 7, py + 9]].map(([l, t]) => [l, t, l + tw + 14, t + 20]).find((b) => b[0] > 3 && b[2] < w - 3 && !clash(b));
@@ -145,6 +188,56 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
     }
     g.globalAlpha = 1;
   };
+
+  /** The routes flown by then, the latest standing out, and the one in the air as far as it has come. */
+  const drawPart = (g, c, { copies, place, dpr }) => {
+    const { p, tail } = part;
+    const { x, y, k } = view;
+    const done = Math.floor(p);
+    const times = new Map();
+    const latest = new Map();
+    for (let i = 0; i < done; i++) if (flown[i].l) { times.set(flown[i].l, (times.get(flown[i].l) ?? 0) + 1); latest.set(flown[i].l, i); }
+    g.lineCap = 'round';
+    g.strokeStyle = c('--route');
+    for (const [l, n] of times) {
+      const fresh = Math.max(0, 1 - (p - latest.get(l) - 1) / tail) * (p < flown.length);
+      g.globalAlpha = p < flown.length ? 0.5 + 0.45 * fresh : 0.95;
+      g.lineWidth = (1.2 + 1.4 * Math.sqrt(n / most) + 1.2 * fresh) / k;
+      for (const off of copies) { place(off); g.stroke(l.p); }
+    }
+    g.globalAlpha = 1;
+    const names = () => {
+      const shown = airports.filter((a) => reached.get(a.code) <= p).sort((a, b) => reached.get(a.code) - reached.get(b.code));
+      drawAirports(g, c, dpr, shown.flatMap((a) => copies.map((off) => ({ a, on: true, px: (a.at[0] + off - x) * k + w / 2, py: (a.at[1] - y) * k + H / 2 }))));
+    };
+    const now = p > done && flown[done]?.l && flown[done];
+    if (!now) { names(); return; }
+    const points = track(now);
+    const along = (p - done) * (points.length - 1);
+    const i = Math.min(points.length - 2, Math.floor(along));
+    const head = [0, 1].map((n) => points[i][n] + (points[i + 1][n] - points[i][n]) * (along - i));
+    // A line over the date line runs on past the edge of its own world, so look one further each way.
+    const worlds = [-2, -1, 0, 1, 2].map((n) => ([px, py]) => [(px + n * SIZE - x) * k + w / 2, (py - y) * k + H / 2]);
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineJoin = 'round';
+    g.lineWidth = 3.2;
+    for (const at of worlds) {
+      g.beginPath();
+      points.slice(0, i + 1).concat([head]).forEach((q, n) => (n ? g.lineTo(...at(q)) : g.moveTo(...at(q))));
+      g.stroke();
+    }
+    g.restore();
+    names();
+    for (const at of worlds) {
+      for (const [r, colour] of [[11, c('--halo')], [5, c('--route')]]) {
+        g.beginPath();
+        g.arc(...at(head), r, 0, 7);
+        g.fillStyle = colour;
+        g.fill();
+      }
+    }
+  };
   const redraw = () => { frame ||= requestAnimationFrame(draw); };
   const moved = () => { limit(); redraw(); onmove?.({ ...view, chosen }); };
 
@@ -159,6 +252,7 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
   const choose = (x) => { chosen = x; moved(); onpick(x); };
 
   const tap = (px, py) => {
+    if (part) return; // the map only moves during a replay
     const at = (p) => [near(p[0] - view.x) * view.k + w / 2, (p[1] - view.y) * view.k + H / 2];
     const close = airports.map((a) => { const [ax, ay] = at(a.at); return [Math.hypot(ax - px, ay - py), a]; }).filter(([d]) => d < 24).sort((a, b) => a[0] - b[0])[0];
     if (close) return choose({ airport: close[1].code });
@@ -226,5 +320,11 @@ export function worldMap({ routes, label, start, onpick, onmove }) {
   document.fonts.load('600 12px Inter').then(redraw, () => {});
   const onTheme = () => { if (canvas.isConnected) redraw(); else removeEventListener('themechange', onTheme); };
   addEventListener('themechange', onTheme);
-  return { canvas, zoom, clear: () => choose(null), chosen: () => chosen };
+  /** Show the map as it was after the first p flights, or all of it again with null. */
+  const show = (p, how) => {
+    part = p === null ? null : { p, ...how };
+    if (!part) ground = { key: '', canvas: null };
+    redraw();
+  };
+  return { canvas, zoom, show, clear: () => choose(null), chosen: () => chosen };
 }

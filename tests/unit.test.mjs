@@ -20,6 +20,7 @@ import { blankFilter, matches } from '../docs/js/filter.js';
 import { machineLines } from '../docs/js/yearcard.js';
 import { cardText, aim } from '../docs/js/flightcard.js';
 import { homeOf, tripsOf } from '../docs/js/trips.js';
+import { sunFrom, sideOf, skyOf, advice } from '../docs/js/sky.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
@@ -507,6 +508,60 @@ test('the picture of a flight: every route fits on the globe above the codes', (
       assert.ok(px > 30 && px < 330 && py > 80 && py < 256, name);
     }
   }
+});
+
+test('sky: where the sun stands, against figures from the PyEphem library', () => {
+  for (const [at, lat, lon, height, way] of [
+    ['2024-06-20T12:00Z', 51.5, -0.1, 61.93, 178.97], ['2023-12-22T04:00Z', 25.1, 121.2, 41.43, 182], ['2026-03-20T18:30Z', 80, -150, 5.87, 125.24],
+    ['2015-09-01T22:00Z', -33.9, 151.2, 20.29, 64.51], ['2001-01-05T09:15Z', 0, 0, 42.81, 121.57], ['2040-07-04T03:00Z', -60, 40, -22.65, 83.23],
+    ['2024-02-29T16:45Z', 40.6, -73.8, 41.52, 172.52], ['2010-11-11T11:11Z', 35.8, 140.4, -44, 280.5],
+  ]) {
+    const s = sunFrom({ lat, lon }, Date.parse(at));
+    assert.ok(Math.abs(s.height - height) < 0.05, `${at} height ${s.height}`);
+    assert.ok(Math.abs(((s.way - way) % 360 + 540) % 360 - 180) < 0.05, `${at} way ${s.way}`);
+  }
+  assert.deepEqual([[10, 90], [10, -90], [10, 5], [10, 175], [10, -178], [80, 90], [10, 16], [10, -164]].map((x) => sideOf(...x)), ['right', 'left', 'ahead', 'behind', 'behind', 'overhead', 'right', 'left']);
+});
+
+test('sky: sunrise, sunset and the side of the sun along a flight', () => {
+  const sky = (...a) => skyOf(one(flight('s', 'EVA', '1', ...a)));
+  // Due south over Taiwan's longitude on an equinox evening: the sun goes down in the west, on the right; on the way north, on the left.
+  const south = sky('ICN', 'MNL', '2024-03-20T16:30', '2024-03-20T20:00');
+  assert.deepEqual(south.events.map((e) => [e.kind, e.side]), [['Sunset', 'right']]);
+  assert.ok(south.sun.right > 60 && south.sun.left === 0);
+  assert.deepEqual(sky('MNL', 'ICN', '2024-03-20T16:00', '2024-03-20T21:00').events.map((e) => [e.kind, e.side]), [['Sunset', 'left']]);
+  // Morning, heading south: sun in the east, on the left. Sit on the right for shade.
+  const morning = advice(sky('ICN', 'MNL', '2024-03-20T07:30', '2024-03-20T10:30'));
+  assert.deepEqual([morning.views, morning.shade.side, morning.shade.sun], [[], 'right', 'left']);
+  // Through the night it is dark, and there is no advice to give.
+  const night = sky('HKG', 'TPE', '2025-10-06T21:10', '2025-10-06T23:00');
+  assert.deepEqual([night.light.day, night.events, advice(night)], [0, [], { views: [], shade: null }]);
+  // Every minute in the air has one kind of light, with actual times before scheduled ones.
+  for (const r of SAMPLE) {
+    const f = one(r);
+    const s = skyOf(f);
+    if (f.status === 'canceled') { assert.equal(s, null); continue; }
+    assert.equal(s.light.day + s.light.dusk + s.light.night, s.minutes, f.code);
+    assert.equal(s.planned, f.status === 'upcoming');
+    assert.ok(s.points.every((p) => Math.abs(p.across) <= 1 && Number.isFinite(p.height)));
+    assert.ok(s.events.every((e, i) => e.kind !== s.events[i + 1]?.kind), 'sunrise and sunset take turns');
+  }
+});
+
+test('sky: nothing without the times or places to work it out from', () => {
+  const base = SAMPLE[0];
+  const without = (re) => Object.fromEntries(Object.entries(base).filter(([k]) => !re.test(k)));
+  assert.equal(skyOf(one(without(/^(Gate|Take|Landing)/))), null); // no times
+  assert.equal(skyOf(one({ ...base, From: 'QQX' })), null); // an airport nobody knows
+  assert.equal(skyOf(one({ ...base, To: 'TPE' })), null); // a round flight has no direction
+  assert.equal(skyOf(one(flight('x', 'EVA', '1', 'TPE', 'LHR', '2024-03-20T08:00', '2024-03-20T02:00'))), null); // London in two hours
+  // From gate times alone, leaving room for the taxi at both ends.
+  const gates = skyOf(one(without(/^(Take|Landing)/)));
+  assert.ok(gates.minutes > 140 && gates.minutes < 170);
+  // After a diversion the scheduled arrival belongs to another airport.
+  const c02 = SAMPLE.find((r) => r['Diverted To']);
+  assert.ok(skyOf(one(c02)));
+  assert.equal(skyOf(one({ ...c02, 'Gate Arrival (Actual)': '', 'Landing (Actual)': '' })), null);
 });
 
 test('trend fills years with no flights', () => {

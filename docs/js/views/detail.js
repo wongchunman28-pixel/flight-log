@@ -8,6 +8,7 @@ import { countryName } from '../ref.js';
 import { backBar, panel, facts, wallTime } from './parts.js';
 import { tripLink } from './trips.js';
 import { pass } from './pass.js';
+import { windowSection } from './window.js';
 
 const section = (title, ...body) => h('section', {}, h('h2', {}, title), body);
 
@@ -32,7 +33,7 @@ export function detail(app, id) {
       f.issues.map((i) => h('p', { class: 'note' }, i)),
       pass(f, app.units),
       tripLink(app, f),
-      timetableSection(f, t), durationSection(t), aircraftSection(f),
+      timetableSection(f, t), durationSection(t), windowSection(f), aircraftSection(f),
       f.notes && section('Notes', panel(h('p', { class: 'notes' }, f.notes))),
       historySection(app, f),
       h('p', { class: 'fine' }, f.manual ? 'Added by hand.' : f.edited ? 'From Flighty, with your changes.' : 'From Flighty.'),

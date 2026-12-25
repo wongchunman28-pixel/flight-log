@@ -6,6 +6,7 @@ import { airport, countryName } from '../ref.js';
 import { distanceKm } from '../geo.js';
 import { distance, plural } from '../format.js';
 import { openFlights } from '../filter.js';
+import { replay } from '../replay.js';
 import { backBar, yearPicker } from './parts.js';
 
 let kept = null; // the last view, so that Back from a list returns to the same place
@@ -42,12 +43,23 @@ export function map(app) {
       h('button', { type: 'button', class: 'btn small primary', onclick: () => openFlights(app, { year: app.year ?? '', ...conditions }) }, 'View flights'),
       h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: () => world.clear() }, icon('close')));
   };
-  const world = worldMap({ routes, start: kept?.view, label: `Map of ${plural(list.length, 'flight')} between ${plural(st.totals(list).airports, 'airport')}. The same airports and routes are listed on Stats.`, onpick: pick, onmove: (view) => { kept = { about, view }; } });
+  const world = worldMap({ routes, flights: [...list].reverse(), start: kept?.view, label: `Map of ${plural(list.length, 'flight')} between ${plural(st.totals(list).airports, 'airport')}. The same airports and routes are listed on Stats.`, onpick: pick, onmove: (view) => { kept = { about, view }; } });
   pick(world.chosen());
+
+  const player = h('div', { hidden: true });
+  const begin = h('button', { type: 'button', class: 'btn begin', onclick: () => {
+    if (world.chosen()) world.clear();
+    begin.hidden = true;
+    const r = replay({ flights: [...list].reverse(), world, units: app.units, onclose: () => { player.hidden = true; begin.hidden = false; world.show(null); begin.focus(); } });
+    player.replaceChildren(r.box);
+    player.hidden = false;
+    r.play();
+    r.box.querySelector('[aria-label=Pause]').focus({ preventScroll: true });
+  } }, icon('play'), 'Replay flights');
 
   return h('div', { class: 'world' }, world.canvas,
     h('div', { class: 'world-top' }, backBar(app, 'overview', h('h1', { class: 'bar-title' }, 'Map')), chips),
     h('div', { class: 'world-foot' },
-      h('div', { class: 'zoom' }, h('button', { type: 'button', class: 'round', 'aria-label': 'Zoom in', onclick: () => world.zoom(1.8) }, icon('plus')), h('button', { type: 'button', class: 'round', 'aria-label': 'Zoom out', onclick: () => world.zoom(1 / 1.8) }, icon('minus'))),
-      sheet));
+      h('div', { class: 'world-row' }, routes.length > 0 && list.length > 1 && begin, h('div', { class: 'zoom' }, h('button', { type: 'button', class: 'round', 'aria-label': 'Zoom in', onclick: () => world.zoom(1.8) }, icon('plus')), h('button', { type: 'button', class: 'round', 'aria-label': 'Zoom out', onclick: () => world.zoom(1 / 1.8) }, icon('minus')))),
+      sheet, player));
 }

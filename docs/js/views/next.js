@@ -3,6 +3,7 @@ import { plural, num, duration } from '../format.js';
 import { countdown, dayShift, today } from '../time.js';
 import { backBar, panel, strip, wallTime } from './parts.js';
 import { pass } from './pass.js';
+import { seatAdvice } from './window.js';
 
 export function next(app) {
   const [f, ...later] = app.flights.filter((x) => x.status === 'upcoming').reverse();
@@ -22,6 +23,7 @@ export function next(app) {
     timer(app, f), pass(f, app.units, 'h2'),
     stages.length > 0 && h('section', {}, h('h2', {}, 'Schedule'), panel(h('ol', { class: 'timeline' }, stages.map(([label, wall, where]) => h('li', {}, h('time', {}, wallTime(f, wall)), h('span', {}, label, where && h('small', {}, where)))))),
       h('p', { class: 'fine' }, `Local time at each airport.${f.duration ? ` ${duration(f.duration)} in all.` : ''} These are the times you imported or typed in, not live ones, so check with the airline before you leave.`)),
+    seatAdvice(f),
     h('div', { class: 'stack' }, h('a', { class: 'btn', href: `#flight-${encodeURIComponent(f.id)}` }, 'All details')),
     later.length > 0 && h('section', {}, h('h2', {}, 'After that'), h('div', { class: 'panel list' }, later.map((x) => strip(x))))));
 }
