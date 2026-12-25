@@ -28,7 +28,7 @@ export function airportPage(app, code) {
   if (!v.list.length) return frame(h('p', {}, 'You haven’t flown from or to this airport yet.'), app.flights.some((f) => [f.from, f.to].includes(code)) && all);
 
   const routes = routesOf(v.list);
-  const flight = (f) => [h('a', { href: `#flight-${encodeURIComponent(f.id)}` }, shortDate(f.date)), `${f.code}, ${f.from} to ${f.landed}`];
+  const flight = (f) => [h('a', { href: `#flight-${encodeURIComponent(f.id)}` }, shortDate(f.date)), [f.code, `${f.from} to ${f.landed}`].filter(Boolean).join(', ')];
   const [first, latest] = [v.list.at(-1), v.list[0]];
   const share = ({ n, onTime }) => (n ? [`${Math.round((onTime / n) * 100)}%`, `${num(onTime)} of ${plural(n, 'flight')}`] : []);
   const count = (r) => plural(r.count, 'flight');
