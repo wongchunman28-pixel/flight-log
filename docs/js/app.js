@@ -1,6 +1,7 @@
 import { h, toast, hideToast } from './dom.js';
 import { loadRef } from './ref.js';
 import { derive } from './flight.js';
+import { homeOf, tripsOf } from './trips.js';
 import * as store from './store.js';
 import { overview } from './views/overview.js';
 import { flights } from './views/flights.js';
@@ -14,12 +15,15 @@ import { year } from './views/year.js';
 import { map } from './views/map.js';
 import { milestones } from './views/milestones.js';
 import { airportPage } from './views/airport.js';
+import { trips } from './views/trips.js';
+import { trip } from './views/trip.js';
+import { share } from './views/share.js';
 import { blankFilter } from './filter.js';
 import { today } from './time.js';
 
-const TABS = ['overview', 'flights', 'stats'];
-const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year, map, milestones, airport: airportPage };
-const WITH_ID = ['flight', 'edit', 'year', 'airport'];
+const TABS = { overview: 'overview', flights: 'flights', trips: 'flights', stats: 'stats' }; // pages with the tab bar, and which tab is lit
+const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year, map, milestones, airport: airportPage, trips, trip, share };
+const WITH_ID = ['flight', 'edit', 'year', 'airport', 'trip', 'share'];
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 
@@ -32,6 +36,7 @@ const app = {
   records: [],
   flights: [], // derived, newest first, without deleted ones
   units: 'km',
+  home: null, // the airport chosen in Settings; null is the one used most
   changedAt: null,
   backupAt: null,
   year: null, // shared by Overview and Stats; null is all time
@@ -58,6 +63,11 @@ const app = {
     rederive();
     if (!/^(edit|new|import)/.test(current) && (drawnOn !== today() || before !== app.flights.map((f) => f.status).join())) render(true);
   },
+  /** Trips, newest first. Worked out once for each change. */
+  get trips() {
+    if (made.flights !== app.flights || made.home !== app.home) made = { flights: app.flights, home: app.home, trips: tripsOf(app.flights, homeOf(app.flights, app.home)) };
+    return made.trips;
+  },
   get needsBackup() { return app.records.length > 0 && (app.changedAt ?? 0) > (app.backupAt ?? 0); },
 
   async save(list) {
@@ -70,14 +80,15 @@ const app = {
     rederive();
   },
   async setMeta(key, value) { await store.saveMeta(key, value); app[key] = value; },
-  async replaceAll(records, units) {
+  async replaceAll(records, { units, home = null }) {
     const at = Date.now();
-    await store.replaceAll(records, units, at);
-    Object.assign(app, { records, units, changedAt: at, backupAt: records.length ? at : null, year: null, filter: blankFilter() });
+    await store.replaceAll(records, { units, home }, at);
+    Object.assign(app, { records, units, home, changedAt: at, backupAt: records.length ? at : null, year: null, filter: blankFilter() });
     rederive();
   },
 };
 
+let made = {};
 function rederive() {
   const now = Date.now();
   app.flights = app.records.filter((r) => !r.deleted).map((r) => derive(r, now)).sort((a, b) => b.sort - a.sort);
@@ -92,7 +103,7 @@ let drawnOn = null; // the day
 
 function parse() {
   const raw = decodeURIComponent(location.hash.slice(1));
-  const [, name, id] = /^(flight|edit|year|airport)-(.+)$/.exec(raw) ?? [null, raw, null];
+  const [, name, id] = /^(flight|edit|year|airport|trip|share)-(.+)$/.exec(raw) ?? [null, raw, null];
   return Object.hasOwn(VIEWS, name) && (id || !WITH_ID.includes(name)) ? { name, id } : { name: 'overview', id: null };
 }
 
@@ -109,11 +120,11 @@ function render(keepScroll = false, returning = false) {
   if (!back && !keepScroll) app.listShown = 0;
   view.className = `v-${route.name}`;
   view.replaceChildren(VIEWS[route.name](app, route.id));
-  tabs.hidden = !TABS.includes(route.name);
-  for (const a of tabs.querySelectorAll('.tabs a')) a.setAttribute('aria-current', a.hash === `#${route.name}` ? 'page' : 'false');
+  tabs.hidden = !TABS[route.name];
+  for (const a of tabs.querySelectorAll('.tabs a')) a.setAttribute('aria-current', a.hash !== `#${TABS[route.name]}` ? 'false' : a.hash === `#${route.name}` ? 'page' : 'true');
   document.title = `${view.querySelector('h1')?.textContent ?? 'Flight log'} | Flight log`;
   if (changed) view.focus({ preventScroll: true });
-  scrollTo(0, TABS.includes(route.name) || keepScroll || returning ? y : 0);
+  scrollTo(0, TABS[route.name] || keepScroll || returning ? y : 0);
   if (!keepScroll) {
     hideToast();
     if (pending) toast(...pending);

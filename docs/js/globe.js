@@ -32,11 +32,12 @@ export function visited(routes) {
 }
 
 /**
- * Paint the globe on a clear canvas `w` by `H`, looking at lon, lat. `c` reads a colour token.
- * `again` is called when something that was still loading has arrived.
+ * Paint the globe on a clear canvas `w` by `H`, looking at lon, lat, with north `roll` degrees left of up. `c` reads a colour token.
+ * `again` is called when something that was still loading has arrived. `near` is for a close look, where
+ * city lights are round and glow. Returns the projection.
  */
-export function paintGlobe(g, { w, H, R, cx, cy, lon, lat, routes, airports, c, dark, moving = false, fine = false, again }) {
-  const proj = d3.geoOrthographic().rotate([-lon, -lat]).translate([cx, cy]).scale(R).clipAngle(90).precision(moving ? 1.5 : 0.4);
+export function paintGlobe(g, { w, H, R, cx, cy, lon, lat, roll = 0, routes, airports, c, dark, moving = false, fine = false, faded = true, near = false, again }) {
+  const proj = d3.geoOrthographic().rotate([-lon, -lat, roll]).translate([cx, cy]).scale(R).clipAngle(90).precision(moving ? 1.5 : 0.4);
   const path = d3.geoPath(proj, g);
   const disc = () => { g.beginPath(); g.arc(cx, cy, R, 0, 7); };
   const radial = (x, y, r0, r1, stops) => {
@@ -78,19 +79,38 @@ export function paintGlobe(g, { w, H, R, cx, cy, lon, lat, routes, airports, c, 
     g.stroke();
   } else world.ready.then(again, () => {});
 
+  // Light along the upper right edge.
+  const rim = () => {
+    disc();
+    g.fillStyle = radial(cx - R * 0.16, cy + R * 0.14, R * 0.86, R * 1.21, [[0, c('--glow-none')], [0.6, c('--glow-soft')], [1, c('--glow')]]);
+    g.fill();
+  };
+  if (near) rim(); // close up it would turn the city lights grey, so they go on top
   if (dark) {
     if (!lights) loadLights().then(again, () => {});
     else {
       const [s0, c0, s1, c1] = [Math.sin(lat * RAD), Math.cos(lat * RAD), Math.sin(lon * RAD), Math.cos(lon * RAD)];
+      const [sr, cr] = [Math.sin(roll * RAD), Math.cos(roll * RAD)];
       for (const [x, y, z, n] of lights) {
         if (moving && n === 1) continue;
         const ahead = x * c1 + y * s1;
         const up = s0 * z + c0 * ahead;
         if (up < 0.08) continue;
-        const px = cx + R * (y * c1 - x * s1);
-        const py = cy - R * (c0 * z - s0 * ahead);
+        const [right, high] = [y * c1 - x * s1, c0 * z - s0 * ahead];
+        const px = cx + R * (right * cr - high * sr);
+        const py = cy - R * (high * cr + right * sr);
         if (py > H) continue;
         const r = [0, 0.45, 0.6, 0.9, 1.25][n];
+        if (near) {
+          for (const [size, strength, colour] of [[2.7, 0.3, '#ff9f38'], [1.15, 1, n > 2 ? '#ffe3b0' : '#ffc061']]) {
+            g.globalAlpha = strength * Math.min(1, up * 1.6);
+            g.fillStyle = colour;
+            g.beginPath();
+            g.arc(px, py, r * size, 0, 7);
+            g.fill();
+          }
+          continue;
+        }
         if (n > 2) {
           g.globalAlpha = 0.16 * Math.min(1, up * 2);
           g.fillStyle = '#ffb657';
@@ -106,10 +126,7 @@ export function paintGlobe(g, { w, H, R, cx, cy, lon, lat, routes, airports, c, 
     }
   }
 
-  // Light along the upper right edge.
-  disc();
-  g.fillStyle = radial(cx - R * 0.16, cy + R * 0.14, R * 0.86, R * 1.21, [[0, c('--glow-none')], [0.6, c('--glow-soft')], [1, c('--glow')]]);
-  g.fill();
+  if (!near) rim();
   g.restore();
 
   const most = Math.max(1, ...routes.map((r) => r.count));
@@ -142,6 +159,7 @@ export function paintGlobe(g, { w, H, R, cx, cy, lon, lat, routes, airports, c, 
     g.stroke();
   }
 
+  if (!faded) return proj;
   // Let the page show through at the foot and behind the figure on the left.
   g.globalCompositeOperation = 'destination-out';
   const foot = g.createLinearGradient(0, H * 0.62, 0, H);
@@ -156,6 +174,7 @@ export function paintGlobe(g, { w, H, R, cx, cy, lon, lat, routes, airports, c, 
   g.fillStyle = side;
   g.fillRect(0, 0, w * 0.42, H);
   g.globalCompositeOperation = 'source-over';
+  return proj;
 }
 
 export function globe({ routes, label }, ...over) {

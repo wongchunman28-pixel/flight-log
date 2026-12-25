@@ -6,6 +6,7 @@ import { history } from '../stats.js';
 import { openFlights } from '../filter.js';
 import { countryName } from '../ref.js';
 import { backBar, panel, facts, wallTime } from './parts.js';
+import { tripLink } from './trips.js';
 import { pass } from './pass.js';
 
 const section = (title, ...body) => h('section', {}, h('h2', {}, title), body);
@@ -24,10 +25,13 @@ export function detail(app, id) {
 
   const t = timetable(f);
   return h('div', {},
-    backBar(app, 'flights', h('span', { class: 'bar-title' }, 'Flight details'), h('a', { class: 'round', href: `#edit-${encodeURIComponent(id)}`, 'aria-label': 'Edit' }, icon('edit'))),
+    backBar(app, 'flights', h('span', { class: 'bar-title' }, 'Flight details'),
+      f.status !== 'canceled' && h('a', { class: 'round', href: `#share-${encodeURIComponent(id)}`, 'aria-label': 'Share picture' }, icon('share')),
+      h('a', { class: 'round', href: `#edit-${encodeURIComponent(id)}`, 'aria-label': 'Edit' }, icon('edit'))),
     h('div', { class: 'page' },
       f.issues.map((i) => h('p', { class: 'note' }, i)),
       pass(f, app.units),
+      tripLink(app, f),
       timetableSection(f, t), durationSection(t), aircraftSection(f),
       f.notes && section('Notes', panel(h('p', { class: 'notes' }, f.notes))),
       historySection(app, f),

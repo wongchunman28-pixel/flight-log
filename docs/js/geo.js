@@ -47,3 +47,15 @@ export function centreLongitude(lons) {
   const mid = (start + end) / 2;
   return ((mid + 540) % 360) - 180;
 }
+
+/** The way from a to b along the great circle, in degrees clockwise from north. */
+export function bearing(a, b) {
+  const [p, q, turn] = [a.lat * RAD, b.lat * RAD, (b.lon - a.lon) * RAD];
+  return Math.atan2(Math.sin(turn) * Math.cos(q), Math.cos(p) * Math.sin(q) - Math.sin(p) * Math.cos(q) * Math.cos(turn)) / RAD;
+}
+/** Where you get to from a, going `way` for this many degrees of arc. */
+export function onward(a, way, arc) {
+  const [p, d, w] = [a.lat * RAD, arc * RAD, way * RAD];
+  const lat = Math.asin(Math.sin(p) * Math.cos(d) + Math.cos(p) * Math.sin(d) * Math.cos(w));
+  return { lon: a.lon + Math.atan2(Math.sin(w) * Math.sin(d) * Math.cos(p), Math.cos(d) - Math.sin(p) * Math.sin(lat)) / RAD, lat: lat / RAD };
+}

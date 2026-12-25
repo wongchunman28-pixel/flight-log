@@ -1,8 +1,9 @@
 // Everything the app remembers, in IndexedDB on this device.
-// A flight record is { id, imported, edits, deleted }:
+// A flight record is { id, imported, edits, deleted, trip }:
 //   imported  what the last Flighty file said (null for flights added by hand)
 //   edits     the owner's own changes, by field; these win
 //   deleted   hidden, and kept so that the next import doesn't bring it back
+//   trip      'start' or 'join' where the owner split or joined trips here, else missing
 import { FIELDS } from './flight.js';
 import { pruneEdits } from './import.js';
 
@@ -48,11 +49,11 @@ export async function load() {
   const d = await open();
   const tx = d.transaction(['flights', 'meta']);
   const meta = tx.objectStore('meta');
-  const [records, units, changedAt, backupAt] = await Promise.all([
+  const [records, units, changedAt, backupAt, home] = await Promise.all([
     request(tx.objectStore('flights').getAll()),
-    ...['units', 'changedAt', 'backupAt'].map((k) => request(meta.get(k))),
+    ...['units', 'changedAt', 'backupAt', 'home'].map((k) => request(meta.get(k))),
   ]);
-  return { records, units: units ?? 'km', changedAt: changedAt ?? null, backupAt: backupAt ?? null };
+  return { records, units: units ?? 'km', changedAt: changedAt ?? null, backupAt: backupAt ?? null, home: home ?? null };
 }
 
 /** All or nothing: every record is saved in one transaction. */
@@ -62,15 +63,16 @@ export const saveRecords = (list, at = Date.now()) => write((flights, meta) => {
 });
 export const saveMeta = (key, value) => write((_, meta) => meta.put(value, key));
 
-export const replaceAll = (records, units, at = Date.now()) => write((flights, meta) => {
+export const replaceAll = (records, { units, home = null }, at = Date.now()) => write((flights, meta) => {
   flights.clear();
   for (const r of records) flights.put(r);
   meta.put(units, 'units');
+  meta.put(home, 'home');
   meta.put(at, 'changedAt');
   if (records.length) meta.put(at, 'backupAt'); else meta.delete('backupAt');
 });
 
-export const makeBackup = (records, units, now = new Date()) => JSON.stringify({ format: BACKUP_FORMAT, version: 1, savedAt: now.toISOString(), units, flights: records });
+export const makeBackup = (records, { units, home = null }, now = new Date()) => JSON.stringify({ format: BACKUP_FORMAT, version: 1, savedAt: now.toISOString(), units, home, flights: records });
 
 const KNOWN = new Set([...FIELDS, 'flightyId']);
 function cleanFields(o) {
@@ -99,8 +101,8 @@ export function readBackup(text) {
       const edits = pruneEdits(imported, cleanFields(r.edits ?? {}));
       const f = { ...imported, ...edits };
       if (![f.from, f.to, f.date].every((v) => typeof v === 'string' && v)) throw new Error('incomplete');
-      return { id: r.id, imported, edits, deleted: r.deleted === true };
+      return { id: r.id, imported, edits, deleted: r.deleted === true, ...(['start', 'join'].includes(r.trip) ? { trip: r.trip } : {}) };
     } catch { throw new Error(`Flight ${i + 1} in this backup is damaged. Nothing was restored.`); }
   });
-  return { records, units: b.units === 'mi' ? 'mi' : 'km', savedAt: typeof b.savedAt === 'string' ? b.savedAt : null };
+  return { records, units: b.units === 'mi' ? 'mi' : 'km', home: /^[A-Z0-9]{3}$/.test(b.home) ? b.home : null, savedAt: typeof b.savedAt === 'string' ? b.savedAt : null };
 }

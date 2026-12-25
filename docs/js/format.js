@@ -35,5 +35,11 @@ const day = (opts) => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: '
 export const shortDate = day({ day: 'numeric', month: 'short', year: 'numeric' });
 export const dayMonth = day({ day: 'numeric', month: 'short' });
 export const weekday = day({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+/** From one day to another, saying no more than it has to: 2–6 May 2023, 28 Apr – 6 May 2023. */
+export function dates(a, b) {
+  if (a >= b) return shortDate(a);
+  if (a.slice(0, 7) === b.slice(0, 7)) return `${+a.slice(8)}–${shortDate(b)}`;
+  return `${a.slice(0, 4) === b.slice(0, 4) ? dayMonth(a) : shortDate(a)} – ${shortDate(b)}`;
+}
 export const clock = (wall) => wall.slice(11, 16);
 export const stamp = (ms) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms);

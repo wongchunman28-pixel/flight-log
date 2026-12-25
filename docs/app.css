@@ -75,6 +75,7 @@ label:has(+ .file:focus-visible) { outline: 3px solid var(--accent); outline-off
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding-top: calc(12px + env(safe-area-inset-top)); }
 .head h1 { padding-left: 4px; }
 .bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--bar); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.bar .round + .round { margin-left: 10px; }
 .bar + .page > h1 { margin: 10px 4px 14px; }
 .bar + .page > p:not(.note) { margin-inline: 4px; }
 
@@ -83,7 +84,7 @@ label:has(+ .file:focus-visible) { outline: 3px solid var(--accent); outline-off
 #tabs > * { pointer-events: auto; }
 .tabs { display: flex; flex: 0 1 330px; padding: 4px; border: 1px solid var(--edge); border-radius: 30px; background: var(--bar); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow); }
 .tabs a { flex: 1; display: grid; place-items: center; min-height: 48px; border-radius: 24px; font-size: 15px; font-weight: 500; color: var(--soft); text-decoration: none; }
-.tabs a[aria-current=page] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgb(36 66 120 / .08), 0 6px 16px -6px rgb(36 66 120 / .25); }
+.tabs a:not([aria-current=false]) { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgb(36 66 120 / .08), 0 6px 16px -6px rgb(36 66 120 / .25); }
 #tabs .round { width: 58px; height: 58px; border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); }
 #tabs .icon { width: 24px; height: 24px; }
 
@@ -258,6 +259,35 @@ summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border
 .code + .fine { margin-top: -8px; }
 .v-airport .map { margin-top: 12px; }
 
+/* Trips */
+.pivot > div { display: flex; align-items: baseline; gap: 18px; padding-left: 4px; }
+.pivot h1 { padding: 0; }
+.pivot a { padding: 6px 0; color: var(--soft); font-size: 32px; font-weight: 300; line-height: 1.2; letter-spacing: -.025em; text-decoration: none; opacity: .85; }
+.outing { display: block; padding: 16px 0; border-top: 1px solid var(--hair); color: inherit; text-decoration: none; content-visibility: auto; contain-intrinsic-size: auto 122px; }
+.outing:first-child { border-top: 0; }
+.outing:active, .trip-link:active { opacity: .6; }
+.outing-top, .outing-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.outing-top strong { font-size: 24px; font-weight: 300; line-height: 1.25; letter-spacing: -.025em; text-wrap: balance; }
+.outing-top span { flex: none; font-size: 15px; font-weight: 500; }
+.outing-foot { font-size: 14px; color: var(--soft); }
+.outing-foot span:last-child { flex: none; }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 9px 0 7px; font-size: 14px; }
+.chain b { font-weight: 500; }
+.hop { flex: 1 1 64px; max-width: 160px; display: flex; align-items: center; gap: 8px; }
+.trip-link { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; padding: 13px 20px 13px 18px; color: inherit; text-decoration: none; }
+.trip-link b { display: block; font-weight: 500; }
+.trip-link small { display: block; }
+.v-trip .map { margin-top: 12px; }
+.v-trip h1 + .fine { margin-top: -10px; }
+.pause { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin: 0 -8px; padding: 0 12px; border-radius: 14px; font-size: 15px; color: var(--soft); }
+.pause.stay { background: var(--fill); color: var(--ink); font-weight: 500; }
+.pause .btn { flex: none; margin: 6px -4px 6px 0; }
+.pause.stay .btn { background: var(--surface) !important; }
+.pause + .strip { border-top: 0; }
+.joint { width: 100%; min-height: 62px; }
+.joint small { display: block; font-weight: 400; }
+.joint + .panel, .panel + .joint { margin-top: 12px; }
+
 /* The flight on a card: what happened above the tear line, seat and booking below */
 .pass { padding: 18px; margin-top: 8px; border-radius: 26px; background: var(--pass); --good: var(--pass-good); --bad: var(--pass-bad); --warn: var(--pass-warn); }
 .pass-head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--pass-hair); }
@@ -298,8 +328,16 @@ summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border
 .columns { overflow: visible; }
 
 /* A year in review: one passport page that is dark in both themes, then stamps */
-.year-card { overflow: hidden; margin-top: 4px; border-radius: 26px; background: #11214a; box-shadow: var(--shadow); }
-.year-card canvas { display: block; width: 100%; aspect-ratio: 360 / 500; }
+.picture { overflow: hidden; margin-top: 4px; border-radius: 26px; background: #11214a; box-shadow: var(--shadow); }
+.picture canvas { display: block; width: 100%; }
+.flight-card { border-radius: 34px; background: #0b1735; }
+.choices { margin-top: 14px; padding-block: 4px; }
+.choices label { display: flex; align-items: center; justify-content: space-between; min-height: 54px; cursor: pointer; }
+.choices label + label { border-top: 1px solid var(--hair); }
+[role=switch] { flex: none; width: 52px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 16px; background: rgb(110 122 146 / .42); cursor: pointer; transition: background .15s; }
+[role=switch]::before { content: ""; display: block; width: 26px; height: 26px; margin: 3px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(16 34 72 / .35); transition: transform .15s; }
+[role=switch]:checked { background: var(--accent); }
+[role=switch]:checked::before { transform: translateX(20px); }
 .year-link { display: flex; align-items: center; gap: 16px; margin-top: 30px; padding: 16px 20px; border-radius: 24px; background: linear-gradient(120deg, #0d1730, #1b3778); color: var(--ink); text-decoration: none; }
 .year-link b { font-size: 34px; font-weight: 200; line-height: 1.1; letter-spacing: -.04em; }
 .year-link span { flex: 1; font-weight: 500; line-height: 1.4; }

@@ -1,5 +1,5 @@
 import { h, icon } from '../dom.js';
-import { strip, head } from './parts.js';
+import { strip, pivot } from './parts.js';
 import { plural, MONTHS } from '../format.js';
 import { countryName } from '../ref.js';
 import { blankFilter, matches, WHEN } from '../filter.js';
@@ -98,5 +98,5 @@ export function flights(app) {
     show();
   }
   show();
-  return h('div', {}, head('Flights'), h('div', { class: 'page' }, h('div', { class: 'filters' }, search, h('div', { class: 'segmented when', role: 'group', 'aria-label': 'Show' }, Object.values(tabs)), controls), carried, count, results));
+  return h('div', {}, pivot('flights'), h('div', { class: 'page' }, h('div', { class: 'filters' }, search, h('div', { class: 'segmented when', role: 'group', 'aria-label': 'Show' }, Object.values(tabs)), controls), carried, count, results));
 }

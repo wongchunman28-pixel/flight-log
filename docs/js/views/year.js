@@ -17,7 +17,7 @@ export function year(app, y) {
   const soFar = today().startsWith(y);
   const card = yearCard({ year: y, list: r.list, t: r.t, units: app.units, soFar });
   const share = async () => {
-    try { await shareFile(await card.picture()); } catch (e) { toast(e.message); }
+    try { await shareFile(await card.file()); } catch (e) { toast(e.message); }
   };
 
   return h('div', {},

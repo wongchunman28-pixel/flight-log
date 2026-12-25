@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseCsv } from '../docs/js/csv.js';
 import { setRef, airport, airline, allianceOf, registration } from '../docs/js/ref.js';
 import { wallToUtc, countdown, normalizeWall, normalizeDate, minutesBetween, dayShift } from '../docs/js/time.js';
-import { distanceKm, centreLongitude } from '../docs/js/geo.js';
+import { distanceKm, centreLongitude, bearing, onward } from '../docs/js/geo.js';
 import { derive } from '../docs/js/flight.js';
 import { readFlighty, planImport, pruneEdits } from '../docs/js/import.js';
 import { makeBackup, readBackup } from '../docs/js/store.js';
@@ -14,10 +14,12 @@ import * as stats from '../docs/js/stats.js';
 import { readSeat } from '../docs/js/seat.js';
 import { aircraft, icaoType, shortType } from '../docs/js/aircraft.js';
 import { timetable, clocks, utcLabel } from '../docs/js/timetable.js';
-import { change, level } from '../docs/js/format.js';
+import { change, level, dates } from '../docs/js/format.js';
 import { milestones, moonTrip } from '../docs/js/milestones.js';
 import { blankFilter, matches } from '../docs/js/filter.js';
 import { machineLines } from '../docs/js/yearcard.js';
+import { cardText, aim } from '../docs/js/flightcard.js';
+import { homeOf, tripsOf } from '../docs/js/trips.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
@@ -61,6 +63,16 @@ test('distance agrees with published great-circle figures', () => {
     const d = distanceKm(airport(a), airport(b));
     assert.ok(Math.abs(d - km) / km < 0.006, `${a}-${b}: ${d}`);
   }
+});
+
+test('directions and distances along the great circle', () => {
+  const [tpe, nrt, lhr] = ['TPE', 'NRT', 'LHR'].map(airport);
+  assert.deepEqual([bearing(tpe, nrt), bearing(nrt, tpe), bearing(tpe, lhr)].map(Math.round), [52, -118, -32]);
+  for (const to of [nrt, lhr]) {
+    const p = onward(tpe, bearing(tpe, to), distanceKm(tpe, to) / 6371.0088 * 180 / Math.PI);
+    assert.ok(distanceKm(p, to) < 0.01);
+  }
+  assert.ok(Math.abs(onward({ lon: 160, lat: -80 }, 180, 20).lat + 80) < 1e-9); // over the pole and down the other side
 });
 
 test('map centre keeps Pacific routes whole', () => {
@@ -383,6 +395,120 @@ test('a route is found by its two airports, not by letters that also spell somet
   assert.deepEqual(on(stats.routeOf('TPE', 'HKG')).sort(), ['CX 408', 'CX 465', 'CX 469']);
 });
 
+/** Trips from lines like “TPE-HKG 2024-03-01T08:00 2024-03-01T10:00”, told oldest first. `marks` go by place in the list; a line without times has only its date. */
+const tell = (lines, { home = 'TPE', marks = {}, now = NOW } = {}) => {
+  const flights = lines.map((line, i) => {
+    const [route, dep, arr] = line.split(' ');
+    const [from, to] = route.split('-');
+    const row = arr ? flight(`t${i}`, 'EVA', String(i + 1), from, to, dep, arr) : { 'Date': dep, 'Airline': 'EVA', 'Flight': String(i + 1), 'From': from, 'To': to, 'Flight Flighty ID': `t${i}` };
+    return derive({ ...importAll([row]).records[0], ...(marks[i] ? { trip: marks[i] } : {}) }, now);
+  }).sort((a, b) => b.sort - a.sort);
+  return tripsOf(flights, homeOf(flights, home)).reverse().map((t) => `${t.title}, ${t.days}${t.returns ? '' : ' one way'}: ${t.flights.map((f) => `${f.from}-${f.landed}`).join(' ')}`);
+};
+
+test('trips: from home and back', () => {
+  assert.deepEqual(tell(['TPE-NRT 2024-03-01T08:00 2024-03-01T12:00', 'NRT-TPE 2024-03-04T13:00 2024-03-04T16:00']), ['Tokyo, 4: TPE-NRT NRT-TPE']);
+  // A change of planes isn't a place you went to, unless it is the only one; back at another airport of the same city.
+  assert.deepEqual(tell(['TPE-IST 2024-02-10T22:30 2024-02-11T05:20', 'IST-LGW 2024-02-11T08:00 2024-02-11T09:10', 'LHR-TPE 2024-02-20T21:00 2024-02-21T17:30']), ['London, 12: TPE-IST IST-LGW LHR-TPE']);
+  assert.deepEqual(tell(['TPE-HKG 2024-03-01T08:00 2024-03-01T10:00', 'HKG-TPE 2024-03-01T18:00 2024-03-01T20:00']), ['Hong Kong, 1: TPE-HKG HKG-TPE']);
+  // Out to one city and back from another, with a train in between; home is any airport within 100 km.
+  assert.deepEqual(tell(['TPE-KIX 2024-03-01T08:00 2024-03-01T11:30', 'NRT-TSA 2024-03-08T10:00 2024-03-08T13:00']), ['Osaka, Tokyo, 8: TPE-KIX NRT-TSA']);
+  assert.deepEqual(tell(['HKG-BKK 2024-03-01T08:00 2024-03-01T10:00', 'BKK-MFM 2024-03-05T08:00 2024-03-05T12:00', 'HKG-SIN 2024-03-09T08:00 2024-03-09T12:00'], { home: 'HKG' }), ['Bangkok, 5: HKG-BKK BKK-MFM', 'Singapore, 1 one way: HKG-SIN']);
+  assert.deepEqual(tell(['TPE-VIE 2019-05-01T23:40 2019-05-02T07:00', 'VIE-PRG 2019-05-05T09:40 2019-05-05T10:30', 'PRG-BUD 2019-05-08T09:40 2019-05-08T10:55', 'BUD-WAW 2019-05-11T09:40 2019-05-11T10:55', 'WAW-TPE 2019-05-14T09:40 2019-05-15T05:00']), ['Vienna, Prague and 2 more, 15: TPE-VIE VIE-PRG PRG-BUD BUD-WAW WAW-TPE']);
+});
+
+test('trips: missing flights, changing planes at home, and living somewhere else', () => {
+  assert.deepEqual(tell(['TPE-NRT 2024-03-01T08:00 2024-03-01T12:00', 'TPE-HKG 2024-05-01T08:00 2024-05-01T10:00', 'HKG-TPE 2024-05-03T08:00 2024-05-03T10:00', 'SIN-TPE 2024-07-03T08:00 2024-07-03T13:00']),
+    ['Tokyo, 1 one way: TPE-NRT', 'Hong Kong, 3: TPE-HKG HKG-TPE', 'Singapore, 1 one way: SIN-TPE']);
+  // Three hours at home on the way to somewhere else, and a night there.
+  assert.deepEqual(tell(['NRT-TPE 2024-03-01T08:00 2024-03-01T11:00', 'TPE-HKG 2024-03-01T14:00 2024-03-01T16:00', 'HKG-NRT 2024-03-03T14:00 2024-03-03T19:00']), ['Hong Kong, 3: NRT-TPE TPE-HKG HKG-NRT']);
+  assert.deepEqual(tell(['NRT-TPE 2024-03-01T08:00 2024-03-01T11:00', 'TPE-HKG 2024-03-02T14:00 2024-03-02T16:00']), ['Tokyo, 1 one way: NRT-TPE', 'Hong Kong, 1 one way: TPE-HKG']);
+  // Months in one place: a flight home still belongs to the trip, any other starts one of its own.
+  assert.deepEqual(tell(['TPE-LHR 2024-01-01T08:00 2024-01-01T16:00', 'LHR-CDG 2024-04-01T08:00 2024-04-01T10:00', 'CDG-LHR 2024-04-05T08:00 2024-04-05T10:00', 'LHR-TPE 2024-07-05T08:00 2024-07-06T06:00']),
+    ['London, 1 one way: TPE-LHR', 'Paris, 5: LHR-CDG CDG-LHR', 'London, 2 one way: LHR-TPE']);
+  assert.deepEqual(tell(['TPE-LHR 2024-01-01T08:00 2024-01-01T16:00', 'LHR-TPE 2024-07-05T08:00 2024-07-06T06:00']), ['London, 188: TPE-LHR LHR-TPE']);
+  // Flights of one day without times go in the order that makes a route.
+  for (const day of [['HKG-TPE 2008-03-01', 'TPE-HKG 2008-03-01'], ['TPE-HKG 2008-03-01', 'HKG-TPE 2008-03-01']]) assert.deepEqual(tell(day), ['Hong Kong, 1: TPE-HKG HKG-TPE']);
+  assert.deepEqual(tell(['HKG-LHR 2008-03-01', 'TPE-HKG 2008-03-01', 'HKG-TPE 2008-03-09', 'LHR-HKG 2008-03-09']), ['London, 9: TPE-HKG HKG-LHR LHR-HKG HKG-TPE']);
+});
+
+test('trips: split and joined by hand', () => {
+  const lines = ['TPE-NRT 2024-03-01T08:00 2024-03-01T12:00', 'NRT-TPE 2024-03-04T08:00 2024-03-04T12:00', 'TPE-HKG 2024-03-06T08:00 2024-03-06T10:00', 'HKG-TPE 2024-03-09T08:00 2024-03-09T10:00'];
+  assert.deepEqual(tell(lines), ['Tokyo, 4: TPE-NRT NRT-TPE', 'Hong Kong, 4: TPE-HKG HKG-TPE']);
+  assert.deepEqual(tell(lines, { marks: { 2: 'join' } }), ['Tokyo, Hong Kong, 9: TPE-NRT NRT-TPE TPE-HKG HKG-TPE']);
+  assert.deepEqual(tell(lines, { marks: { 1: 'start' } }), ['Tokyo, 1 one way: TPE-NRT', 'Tokyo, 1 one way: NRT-TPE', 'Hong Kong, 4: TPE-HKG HKG-TPE']);
+  assert.deepEqual(tell(lines, { marks: { 0: 'join' } }), tell(lines)); // nothing before it to join
+  // The mark outlives an edit, a new import, and deleting and bringing back.
+  const { records } = importAll(SAMPLE);
+  records[0] = { ...records[0], trip: 'start' };
+  const again = importAll(SAMPLE.map((r) => ({ ...r, 'Dep Gate': 'Z1' })), records);
+  assert.equal(again.plan.put.find((r) => r.id === records[0].id).trip, 'start');
+});
+
+test('trips: canceled and upcoming flights, and where home is', () => {
+  const flights = importAll(SAMPLE).records.map((r) => derive(r, NOW)).sort((a, b) => b.sort - a.sort);
+  const trips = tripsOf(flights, homeOf(flights));
+  assert.equal(homeOf(flights), 'TPE');
+  assert.equal(homeOf(flights, 'NRT'), 'NRT');
+  assert.equal(homeOf([]), null);
+  assert.deepEqual(tripsOf([], null), []);
+  assert.equal(trips.flatMap((t) => t.flights).length, flights.filter((f) => f.status !== 'canceled').length);
+  assert.deepEqual([...new Set(trips.map((t) => t.status))], ['upcoming', 'past']);
+  assert.ok(trips.every((t, i) => !i || t.from <= trips[i - 1].from));
+  // Half way through, seen from the third of March.
+  const lines = ['TPE-NRT 2024-03-01T08:00 2024-03-01T12:00', 'NRT-TPE 2024-03-04T08:00 2024-03-04T12:00'].map((x) => x.split(/[ -](?=[A-Z]|\d{4}-)/));
+  const now = Date.UTC(2024, 2, 3);
+  const out = lines.map(([from, to, dep, arr], i) => derive(importAll([flight(`h${i}`, 'EVA', '1', from, to, dep, arr, { future: i === 1 })]).records[0], now)).reverse();
+  assert.deepEqual(tripsOf(out, 'TPE').map((t) => t.status), ['now']);
+});
+
+test('trips: the days between flights', () => {
+  const rows = ['TPE-IST 2024-02-10T22:30 2024-02-11T05:20', 'IST-LGW 2024-02-11T08:00 2024-02-11T09:10', 'LHR-CDG 2024-02-15T08:00 2024-02-15T10:10', 'ORY-TPE 2024-02-15T23:00 2024-02-16T18:10'].map((x, i) => { const [r, d, a] = x.split(' '); return flight(`p${i}`, 'EVA', '1', ...r.split('-'), d, a); });
+  const flights = importAll(rows).records.map((r) => derive(r, NOW)).sort((a, b) => b.sort - a.sort);
+  const [t] = tripsOf(flights, 'TPE');
+  assert.deepEqual(t.pauses.map(({ at, next, minutes, nights, stay }) => [at, next, minutes, nights, stay]), [['IST', 'IST', 160, 0, false], ['LGW', 'LHR', 5690, 4, true], ['CDG', 'ORY', 770, 0, true]]);
+  assert.deepEqual([t.title, t.days, t.from, t.to], ['London, Paris', 7, '2024-02-10', '2024-02-16']);
+  // There and back in a day by way of Hong Kong, over midnight: Hong Kong is a change of planes, Singapore isn't.
+  const day = ['TPE-HKG 2024-03-01T08:00 2024-03-01T10:00', 'HKG-SIN 2024-03-01T12:00 2024-03-01T16:00', 'SIN-HKG 2024-03-02T01:00 2024-03-02T05:00', 'HKG-TPE 2024-03-02T07:00 2024-03-02T09:00'].map((x, i) => { const [r, d, a] = x.split(' '); return flight(`r${i}`, 'EVA', '1', ...r.split('-'), d, a); });
+  const [there] = tripsOf(importAll(day).records.map((r) => derive(r, NOW)).sort((a, b) => b.sort - a.sort), 'TPE');
+  assert.deepEqual([there.title, there.pauses.map((p) => [p.at, p.minutes, p.nights, p.stay])], ['Singapore', [['HKG', 120, 0, false], ['SIN', 540, 0, true], ['HKG', 120, 0, false]]]);
+  assert.deepEqual([dates('2024-02-10', '2024-02-16'), dates('2023-04-28', '2023-05-06'), dates('2023-12-30', '2024-01-02'), dates('2024-02-10', '2024-02-10')], ['10–16 Feb 2024', '28 Apr – 6 May 2023', '30 Dec 2023 – 2 Jan 2024', '10 Feb 2024']);
+});
+
+test('the picture of a flight never has the booking reference, and the date and seat only when asked', () => {
+  const f = one(flight('pic', 'EVA', '198', 'TPE', 'NRT', '2024-04-05T08:50', '2024-04-05T13:15', { 'PNR': 'QWERTY', 'Seat': '31A', 'Seat Type': 'Window', 'Notes': 'Secret note', 'Tail Number': 'B16740', 'Dep Gate': 'C6', 'Aircraft Type Name': 'Airbus A350-900' }));
+  const plain = JSON.stringify(cardText(f, 'km'));
+  const all = JSON.stringify(cardText(f, 'km', { date: true, seat: true }));
+  assert.match(plain, /EVA Air.*BR 198.*TPE.*Taipei.*Taoyuan.*NRT.*Tokyo.*Narita.*2,181 km.*3h 25m.*Airbus A350-900/);
+  for (const hidden of ['2024', 'Apr', '31A', 'Window']) assert.ok(!plain.includes(hidden), hidden);
+  for (const shown of ['Fri, 5 Apr 2024', '31A']) assert.ok(all.includes(shown), shown);
+  for (const never of ['QWERTY', 'Secret', '16740', 'C6', '08:50', '13:15']) assert.ok(!plain.includes(never) && !all.includes(never), never);
+  // Odd ones: nothing known but the codes; diverted; a long aircraft name.
+  assert.deepEqual(cardText(one({ 'Date': '2024-01-01', 'Airline': 'EVA', 'Flight': '9', 'From': 'QQX', 'To': 'TPE' }), 'km').facts, []);
+  assert.equal(cardText(one(flight('d', 'EVA', '9', 'TPE', 'NRT', '2024-04-05T08:50', '2024-04-05T13:15', { 'Diverted To': 'KIX' })), 'mi').names[1].code, 'KIX');
+  assert.deepEqual(cardText(one(flight('q', 'EVA', '9', 'TPE', 'KNH', '2024-04-05T08:50', '2024-04-05T09:50', { 'Aircraft Type Name': 'De Havilland Canada Dash 8-400' })), 'km').facts[1], [['Aircraft', 'Dash 8-400']]);
+});
+
+test('the picture of a flight: every route fits on the globe above the codes', () => {
+  const codes = Object.keys(json('airports.json')).filter((c) => airport(c)?.lat != null);
+  let seed = 7;
+  const pick = () => airport(codes[(seed = (seed * 48271) % 2147483647) % codes.length]);
+  const pairs = [['SIN', 'JFK'], ['AKL', 'DOH'], ['HKG', 'MFM'], ['TPE', 'TPE'], ['SCL', 'SYD'], ['OSL', 'LYR'], ['NAN', 'HNL']].map((p) => p.map(airport));
+  while (pairs.length < 1500) { const p = [pick(), pick()]; if (distanceKm(...p) < 16500) pairs.push(p); }
+  for (const [a, b] of pairs) {
+    const v = aim(a, b);
+    const [s0, c0, r] = [Math.sin(v.lat * Math.PI / 180), Math.cos(v.lat * Math.PI / 180), v.roll * Math.PI / 180];
+    for (const p of [a, b]) {
+      const [q, turn] = [p.lat * Math.PI / 180, (p.lon - v.lon) * Math.PI / 180];
+      const [x, y] = [Math.cos(q) * Math.sin(turn), c0 * Math.sin(q) - s0 * Math.cos(q) * Math.cos(turn)];
+      const [px, py] = [v.cx + v.R * (x * Math.cos(r) - y * Math.sin(r)), v.cy - v.R * (y * Math.cos(r) + x * Math.sin(r))];
+      const name = `${a.code} to ${b.code} at ${Math.round(px)}, ${Math.round(py)}`;
+      assert.ok(s0 * Math.sin(q) + c0 * Math.cos(q) * Math.cos(turn) > 0.1, `${name} is behind the globe`);
+      assert.ok(px > 30 && px < 330 && py > 80 && py < 256, name);
+    }
+  }
+});
+
 test('trend fills years with no flights', () => {
   const rows = [flight('1', 'EVA', '1', 'TPE', 'NRT', '2019-01-01T01:00', '2019-01-01T05:00'), flight('2', 'EVA', '1', 'TPE', 'NRT', '2022-01-01T01:00', '2022-01-01T05:00')];
   assert.deepEqual(stats.trend(importAll(rows).records.map((r) => derive(r, NOW))).map((s) => s.count), [1, 0, 0, 1]);
@@ -391,8 +517,17 @@ test('trend fills years with no flights', () => {
 test('backup round-trips and damaged ones are refused', () => {
   const recs = importAll(SAMPLE).records;
   recs[0] = { ...recs[0], edits: { seat: '1A', notes: null }, deleted: true };
-  assert.deepEqual(readBackup(makeBackup(recs, 'mi')).records, recs);
-  assert.equal(readBackup(makeBackup(recs, 'mi')).units, 'mi');
+  recs[1] = { ...recs[1], trip: 'join' };
+  recs[2] = { ...recs[2], trip: 'start' };
+  const back = readBackup(makeBackup(recs, { units: 'mi', home: 'HKG' }));
+  assert.deepEqual([back.records, back.units, back.home], [recs, 'mi', 'HKG']);
+  assert.equal(readBackup(makeBackup(recs, { units: 'km' })).home, null);
+  // One made before there were trips, and one with nonsense in it.
+  const old = JSON.parse(makeBackup(recs.slice(3), { units: 'km' }));
+  delete old.home;
+  assert.deepEqual([readBackup(JSON.stringify(old)).records, readBackup(JSON.stringify(old)).home], [recs.slice(3), null]);
+  const odd = readBackup(JSON.stringify({ ...old, home: '<b>', flights: [{ ...old.flights[0], trip: 'x' }] }));
+  assert.deepEqual([odd.records, odd.home], [[recs[3]], null]);
   assert.throws(() => readBackup('nope'), /isn’t/);
   assert.throws(() => readBackup('{"format":"flight-log-backup","version":2,"flights":[]}'), /newer/);
   assert.throws(() => readBackup('{"format":"flight-log-backup","version":1,"flights":[{"id":"a","edits":{"from":"TPE"}}]}'), /Flight 1/);

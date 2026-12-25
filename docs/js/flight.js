@@ -91,6 +91,7 @@ export function derive(rec, now = Date.now()) {
     id: rec.id,
     manual: !rec.imported,
     edited: !!rec.imported && Object.keys(rec.edits).length > 0,
+    trip: rec.trip ?? null,
     line,
     code: flightCode(line, f.number),
     fromAp: from,

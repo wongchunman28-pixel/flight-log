@@ -20,10 +20,12 @@ Plain HTML, CSS and JavaScript modules in `docs/`, with no build step.
 | File | Job |
 |---|---|
 | `js/csv.js`, `js/import.js` | Read a Flighty CSV by column name; work out what an import changes |
-| `js/store.js` | IndexedDB. Each record keeps Flighty's values and your edits apart, so an import never overwrites an edit or brings back a deleted flight |
+| `js/store.js` | IndexedDB. Each record keeps Flighty's values, your edits, and where you split or joined a trip apart, so an import never overwrites them or brings back a deleted flight |
 | `js/flight.js`, `js/timetable.js`, `js/time.js`, `js/geo.js` | Durations, delays and distances from local airport times |
 | `js/stats.js` | Every number on Overview, Stats, the airport pages and the year in review |
-| `js/globe.js`, `js/map.js`, `js/charts.js`, `js/yearcard.js`, `js/views/` | What you see. The year card is a picture, so that sharing it needs no server |
+| `js/trips.js` | Puts flights together into trips, by rules that can be overruled by hand |
+| `js/globe.js`, `js/map.js`, `js/charts.js`, `js/views/` | What you see |
+| `js/picture.js`, `js/yearcard.js`, `js/flightcard.js` | The year and a single flight as pictures, so that sharing them needs no server |
 | `js/milestones.js`, `js/filter.js` | Which flight passed each mark; which flights a list shows |
 | `js/worldmap.js` | The full-screen map |
 | `js/theme.js` | Light, dark or automatic |

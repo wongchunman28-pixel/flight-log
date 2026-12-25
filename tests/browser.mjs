@@ -247,6 +247,13 @@ async function main() {
   await page.reload();
   await page.locator('.headline').waitFor();
   assert.match(await headline(page), /^24\s+flights/);
+  await go(page, 'trips', 'Trips');
+  await page.locator('.outing').first().click();
+  await page.locator('.strip').first().click();
+  await page.getByRole('link', { name: 'Share picture' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Share this flight' }).waitFor();
+  await page.waitForTimeout(1200);
+  assert.ok(await page.locator('.flight-card canvas').evaluate((c) => c.toDataURL().length) > 200000); // the globe is on it
   await context.close();
   console.log('ok  import, stats, search, edit, delete, add, re-import, backup, restore, offline');
 }
@@ -461,6 +468,149 @@ async function extras() {
   console.log('ok  map, months, quick groups, alliances, milestones');
 }
 
+/** Flights as trips: the list, one trip, splitting and joining by hand, the home airport, and all of it in a backup. */
+async function trips() {
+  const { page, site, context } = await start('trips', { serviceWorkers: 'block' });
+  await importFile(page, SAMPLE);
+  await page.getByRole('button', { name: /^Import 26/ }).click();
+  await page.locator('.headline').waitFor();
+  await go(page, 'flights', 'Flights');
+  await page.getByRole('link', { name: 'Trips', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Trips' }).waitFor();
+  assert.equal(await page.locator('.tabs a[aria-current=true]').innerText(), 'Flights');
+  const titles = () => page.locator('.outing strong').allTextContents();
+  const all = await titles();
+  assert.deepEqual(all, ['Los Angeles', 'Tokyo', 'Hong Kong', 'Tokyo', 'London', 'Singapore, Sydney', 'Tokyo, Okinawa', 'San Francisco, New York', 'London, Paris', 'Tokyo']);
+  assert.match(await page.locator('.outing').first().innerText(), /^Los Angeles\s+One way\s+TPE\s+LAX\s+1 Feb 2099\s+10,922 km$/);
+
+  // One trip: its figures, its map, and the days between its flights.
+  const london = page.locator('.outing').nth(4);
+  await london.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => scrollY);
+  await london.click();
+  await page.getByRole('heading', { level: 1, name: 'London' }).waitFor();
+  assert.match(await page.locator('.figures').innerText(), /^Days\s+12\s+Distance\s+20,641 km\s+On board\s+\d+ h$/);
+  const pauses = () => page.locator('.pause > span').allTextContents();
+  assert.deepEqual(await pauses(), ['Connection in Istanbul, 2h 36m', '9 nights in London']);
+  assert.equal(await page.locator('.map canvas').count(), 1);
+
+  // Split it, take that back, split it again. It holds after a reload.
+  const split = async () => { await page.getByRole('button', { name: 'Split or join trips' }).click(); await page.getByRole('button', { name: /^Split before/ }).last().click(); await page.getByText('Trip split.').waitFor(); };
+  await split();
+  assert.equal(await page.locator('.strip').count(), 2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.strip').length === 3);
+  await split();
+  await page.reload();
+  await page.getByText('one way', { exact: false }).first().waitFor();
+  assert.deepEqual(await pauses(), ['Connection in Istanbul, 2h 36m']);
+  await page.goBack();
+  await page.getByRole('heading', { level: 1, name: 'Trips' }).waitFor();
+  assert.equal((await titles()).length, all.length + 1);
+
+  // Join it again, starting from the later flight. A flight leads to its trip.
+  await page.locator('.outing').nth(4).click();
+  await page.locator('.strip').click();
+  await page.getByRole('heading', { level: 1, name: /^BR / }).waitFor();
+  assert.match(await page.locator('.trip-link').innerText(), /^Trip: London\s+One way, 20–21 Feb 2024, 1 flight$/);
+  await page.locator('.trip-link').click();
+  await page.getByRole('button', { name: 'Split or join trips' }).click();
+  await page.getByRole('button', { name: 'Join the trip before' }).click();
+  await page.getByText('Trips joined.').waitFor();
+  assert.deepEqual(await pauses(), ['Connection in Istanbul, 2h 36m', '9 nights in London']);
+
+  // Deleting the flight that the address names still leads back to the trip.
+  await page.locator('.strip').last().click();
+  await page.getByRole('button', { name: 'Delete flight' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete flight' }).click();
+  await page.getByText('Flight deleted.').waitFor();
+  assert.equal(await page.locator('.strip').count(), 2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.strip').length === 3);
+
+  // Seen from another home, the same flights make other trips. The choice and the marks are in the backup.
+  await go(page, 'settings', 'Settings');
+  assert.match(await page.getByLabel('Home airport').locator('option').first().innerText(), /^Automatic: TPE Taipei \(Taoyuan\)$/);
+  await page.getByLabel('Home airport').selectOption('LHR');
+  await page.getByText('Home airport changed.').waitFor();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Back up' }).click()]);
+  const backup = readFileSync(await download.path());
+  assert.deepEqual([JSON.parse(backup).home, JSON.parse(backup).flights.filter((r) => r.trip).map((r) => r.trip)], ['LHR', ['join']]);
+  await go(page, 'trips', 'Trips');
+  const elsewhere = await titles();
+  assert.notDeepEqual(elsewhere, all);
+  await go(page, 'settings', 'Settings');
+  await page.getByRole('button', { name: 'Erase everything' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Erase everything' }).click();
+  await page.getByText('0 flights on this device.').waitFor();
+  assert.equal(await page.getByLabel('Home airport').count(), 0);
+  await go(page, 'trips', 'Trips');
+  await page.getByText('No trips yet.').waitFor();
+  await go(page, 'settings', 'Settings');
+  await page.setInputFiles('#restore', { name: 'b.json', mimeType: 'application/json', buffer: backup });
+  await page.getByText('Restored 26 flights.').waitFor();
+  assert.equal(await page.getByLabel('Home airport').inputValue(), 'LHR');
+  await go(page, 'trips', 'Trips');
+  assert.deepEqual(await titles(), elsewhere);
+  await go(page, 'settings', 'Settings');
+  await page.getByLabel('Home airport').selectOption('');
+  await go(page, 'trips', 'Trips');
+  assert.deepEqual(await titles(), all);
+  assert.ok(place > 0);
+  await context.close();
+  site.close();
+  console.log('ok  trips: list, split, join, home airport, backup');
+}
+
+/** The picture of one flight: what is on it, what stays off, and the file that goes out. */
+async function sharing() {
+  const { page, site, context } = await start('sharing', { serviceWorkers: 'block' });
+  await importFile(page, SAMPLE);
+  await page.getByRole('button', { name: /^Import 26/ }).click();
+  await page.locator('.headline').waitFor();
+  await go(page, 'flights', 'Flights');
+  await page.getByRole('searchbox').fill('br198 23k');
+  await page.getByText('1 flight found.').waitFor();
+  await page.locator('.strip').click();
+  await page.getByRole('link', { name: 'Share picture' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Share this flight' }).waitFor();
+  const canvas = page.locator('.flight-card canvas');
+  const label = () => canvas.getAttribute('aria-label');
+  const plain = 'EVA Air BR 198. TPE Taipei (Taoyuan) to NRT Tokyo (Narita). Distance: 2,181 km. On board: 3h 7m. Aircraft: Boeing 787-10';
+  assert.equal(await label(), plain);
+  await page.waitForTimeout(1200);
+  const pixels = () => canvas.evaluate((c) => c.toDataURL().length + c.toDataURL().slice(-3000));
+  const seen = new Set([await pixels()]);
+  await page.getByText('Show the date').click(); // anywhere on the line
+  assert.match(await label(), /\. (Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d+ [A-Z][a-z]+ \d{4}\. Distance/);
+  seen.add(await pixels());
+  await page.getByRole('switch', { name: 'Show the seat' }).check();
+  assert.match(await label(), /Seat: 23K$/);
+  seen.add(await pixels());
+  assert.equal(seen.size, 3); // each choice shows in the picture itself
+  for (const never of ['ZZTEST', '08:50', '17811', 'snow']) assert.ok(!(await label()).includes(never), never);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Share picture' }).click()]);
+  assert.equal(file.suggestedFilename(), 'flight-TPE-NRT.png');
+  const png = readFileSync(await file.path());
+  assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16)], ['PNG', 1080]);
+  // Hidden again the next time.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('heading', { level: 1, name: 'BR 198' }).waitFor();
+  await page.getByRole('link', { name: 'Share picture' }).click();
+  await canvas.waitFor();
+  assert.equal(await label(), plain);
+  assert.equal(await page.getByRole('switch', { checked: true }).count(), 0);
+  // A canceled flight has nothing to show.
+  await go(page, 'flights', 'Flights');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.locator('.strip.canceled').first().click();
+  await page.getByRole('link', { name: 'Edit' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Share picture' }).count(), 0);
+  await context.close();
+  site.close();
+  console.log('ok  the picture of one flight, with the date and seat hidden until asked for');
+}
+
 async function layout() {
   for (const width of [320, 390, 430]) {
     const { page, site, context } = await start(`layout ${width}`, { viewport: { width, height: 700 }, serviceWorkers: 'block' });
@@ -470,12 +620,13 @@ async function layout() {
     await page.locator('.headline').waitFor();
     const id = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'long').id); }; }));
     const plain = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'b03').id); }; }));
-    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'map', 'milestones', 'year-2023', 'year-2022', 'airport-TPE', 'airport-LGW', 'airport-QQX', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
+    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'map', 'milestones', 'year-2023', 'year-2022', 'airport-TPE', 'airport-LGW', 'airport-QQX', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`, 'trips', `trip-${plain}`, `trip-${id}`, `share-${plain}`, `share-${id}`]) {
       await page.evaluate((x) => { location.hash = x; }, hash);
       await page.waitForTimeout(120);
+      if (hash.startsWith('trip-')) await page.getByRole('button', { name: 'Split or join trips' }).click(); // the busiest it gets
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
-      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd, .stamp span, .when button, .reached time')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
+      const small = await page.evaluate(() => [...document.querySelectorAll('button, a.btn, select, input:not([type=file]), summary')].filter((e) => e.offsetParent && (e.closest('label') ?? e).getBoundingClientRect().height < 40).map((e) => e.textContent || e.name));
+      const split = await page.evaluate(() => [...document.querySelectorAll('.times td, .times thead th, .ends b, .clocks strong, .port header span, .pnr, .countdown span, .timeline time, .cabin th, .cabin td span, .ap, .strip-times > span:not(.mid), .figures dd, .stamp span, .when button, .reached time, .outing-top > span, .outing-foot > span, .chain b, .pause .btn')].filter((e) => e.offsetParent && e.textContent && e.getClientRects().length && new Set([...(() => { const r = document.createRange(); r.selectNodeContents(e.firstChild); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size > 1).map((e) => e.textContent));
       if (split.length) problems.push(`${hash} at ${width}px breaks a value across lines: ${split.join(', ')}`);
       const spill = await page.evaluate(() => [...document.querySelectorAll('.panel, .pass, .stamp')].filter((e) => [...e.querySelectorAll('td, th, dd, b, strong, small')].some((x) => x.offsetParent && x.getBoundingClientRect().right > e.getBoundingClientRect().right - 4)).map((e) => e.textContent.slice(0, 40)));
       if (spill.length) problems.push(`${hash} at ${width}px spills out of its panel: ${spill.join(' | ')}`);
@@ -500,7 +651,7 @@ async function speed() {
   await page.reload();
   await page.locator('.headline').waitFor();
   times.open = Date.now() - t0;
-  for (const hash of ['flights', 'stats', 'milestones', 'map', 'year-2023', 'airport-TPE', 'overview']) {
+  for (const hash of ['flights', 'stats', 'milestones', 'map', 'year-2023', 'airport-TPE', 'trips', 'overview']) {
     times[hash] = await page.evaluate((x) => new Promise((ok) => { const t = performance.now(); location.hash = x; requestAnimationFrame(() => setTimeout(() => ok(Math.round(performance.now() - t)))); }), hash);
   }
   for (const [k, v] of Object.entries(times)) if (v > (k === 'open' ? 3000 : 600)) problems.push(`slow with 1,000 flights: ${k} took ${v} ms`);
@@ -509,7 +660,7 @@ async function speed() {
   console.log('ok  1,000 flights at a quarter of this CPU, ms:', JSON.stringify(times));
 }
 
-const results = await Promise.allSettled([main(), upcoming(), anniversary(), update(), extras(), layout(), speed()]);
+const results = await Promise.allSettled([main(), upcoming(), anniversary(), update(), extras(), trips(), sharing(), layout(), speed()]);
 await browser.close();
 for (const r of results) if (r.status === 'rejected') problems.push(r.reason.stack);
 if (problems.length) { console.error(problems.join('\n\n')); process.exit(1); }

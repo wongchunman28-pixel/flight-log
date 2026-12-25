@@ -65,6 +65,9 @@ export const panel = (...body) => h('div', { class: 'panel' }, body);
 export const figures = (...rows) => h('dl', { class: 'panel figures' }, rows.map(([label, value, unit]) => h('div', {}, h('dt', {}, label), h('dd', {}, value, unit && h('small', {}, ` ${unit}`)))));
 export const head = (title, ...right) => h('header', { class: 'head page' }, h('h1', {}, title), right);
 
+/** The heading of one of two pages that share a tab, and the way to the other. */
+export const pivot = (here) => h('header', { class: 'head page pivot' }, h('div', {}, [['flights', 'Flights'], ['trips', 'Trips']].map(([k, label]) => (k === here ? h('h1', {}, label) : h('a', { href: `#${k}` }, label)))));
+
 /** Label over value, two across. A third entry is a note; long values take the full width. */
 export const tiles = (rows) => h('dl', { class: 'tiles' }, rows.filter(([, v]) => v).map(([k, v, note]) => h('div', { class: String(v).length > 20 ? 'wide' : null }, h('dt', {}, k), h('dd', {}, v, note && h('small', {}, note)))));
 
