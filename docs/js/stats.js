@@ -24,7 +24,8 @@ export function rank(list, get, label = (k) => k) {
 }
 
 /** Both directions of a route count as one. */
-export const routeKey = (f) => [f.from, f.landed].sort().join('–');
+export const routeOf = (a, b) => [a, b].sort().join('–');
+export const routeKey = (f) => routeOf(f.from, f.landed);
 
 export function totals(list) {
   const airports = new Set();
@@ -160,6 +161,28 @@ export function history(flights, f) {
     row(f.tail, (x) => x.tail === f.tail, { q: f.tail }),
   ].filter((r) => r.all);
 }
+
+/** Everything on the page for one airport. */
+export function visits(flights, code) {
+  const all = flown(flights);
+  const list = all.filter((f) => f.from === code || f.landed === code).sort((a, b) => b.sort - a.sort);
+  const [out, back] = [list.filter((f) => f.from === code), list.filter((f) => f.landed === code)];
+  const counts = rank(all, (f) => [f.from, f.landed]);
+  // The terminal and gate of a diverted flight are at the airport it never reached.
+  const stands = (dep, arr) => rank(list, (f) => [f.from === code && f[dep], f.landed === code && !f.divertedTo && f[arr]]);
+  const punctual = (fs, delay) => { const known = fs.filter((f) => f[delay] != null); return { n: known.length, onTime: known.filter((f) => f[delay] <= ON_TIME_MIN).length }; };
+  return {
+    list, departures: out.length, arrivals: back.length,
+    place: 1 + counts.filter((r) => r.count > list.length).length, of: counts.length,
+    others: rank(list, (f) => (f.from === code ? f.landed : f.from)).filter((r) => r.key !== code),
+    airlines: rank(list, (f) => f.airline),
+    terminals: stands('depTerminal', 'arrTerminal'), gates: stands('depGate', 'arrGate'),
+    leaving: punctual(out, 'depDelay'), landing: punctual(back, 'arrDelay'),
+  };
+}
+
+/** Flown on this day of the year in earlier years, newest first. `now` is YYYY-MM-DD. */
+export const onThisDay = (flights, now) => flown(flights).filter((f) => f.date.slice(4) === now.slice(4) && f.date < now);
 
 /** Everything on the page for one year. */
 export function review(flights, year) {

@@ -7,11 +7,13 @@ import { icaoType } from '../aircraft.js';
 
 const PAGE = 60;
 const haystacks = new WeakMap();
+const plain = (text) => text.toLowerCase().replaceAll('’', '\'');
 function haystack(f) {
   let t = haystacks.get(f);
   if (!t) {
-    t = [f.code, f.code.replace(' ', ''), f.airline, f.number && `${f.airline ?? ''}${f.number}`, f.line?.name, `${f.from}-${f.landed}`, f.from, f.to, f.divertedTo, f.fromAp?.city, f.toAp?.city, f.fromAp?.place, f.toAp?.place, f.fromAp?.name, f.toAp?.name, f.landedAp?.city,
-      f.aircraft, icaoType(f.aircraft), f.tail, f.tail?.replace('-', ''), f.seat, f.cabin, f.reason, f.pnr, f.notes, f.date].filter(Boolean).join(' ').toLowerCase();
+    t = [f.code, f.code.replace(' ', ''), f.airline, f.number && `${f.airline ?? ''}${f.number}`, f.line?.name, f.line?.later, `${f.from}-${f.landed}`, f.from, f.to, f.divertedTo, f.fromAp?.city, f.toAp?.city, f.fromAp?.place, f.toAp?.place, f.fromAp?.name, f.toAp?.name, f.landedAp?.city,
+      f.aircraft, icaoType(f.aircraft), f.tail, f.tail?.replace('-', ''), f.seat, f.cabin, f.reason, f.pnr, f.notes, f.date].filter(Boolean).join(' ');
+    t = plain(t);
     haystacks.set(f, t);
   }
   return t;
@@ -25,7 +27,7 @@ export function flights(app) {
   const airports = new Map();
   const years = new Set();
   for (const f of app.flights) {
-    if (f.airline) lines.set(f.airline, f.line.name);
+    if (f.airline && !lines.has(f.airline)) lines.set(f.airline, f.line.name); // the newest flight names it
     for (const [c, a] of [[f.from, f.fromAp], [f.to, f.toAp], [f.landed, f.landedAp]]) airports.set(c, a ? `${c} ${a.place}` : c);
     years.add(f.date.slice(0, 4));
   }
@@ -36,13 +38,13 @@ export function flights(app) {
   const tabs = Object.fromEntries(Object.entries(WHEN).map(([k, label]) => [k, h('button', { type: 'button', onclick: () => { filter.when = k; app.listShown = 0; show(); } }, label)]));
 
   const show = () => {
-    const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = plain(filter.q).split(/\s+/).filter(Boolean);
     const list = app.flights.filter((f) => matches(f, filter) && words.every((w) => haystack(f).includes(w)));
     const active = words.length || Object.entries(blankFilter()).some(([k, v]) => k !== 'q' && filter[k] !== v);
     count.replaceChildren(active ? `${plural(list.length, 'flight')} found. ` : '', active ? h('button', { type: 'button', class: 'link', onclick: clear }, 'Clear filters') : '');
     for (const [k, b] of Object.entries(tabs)) b.setAttribute('aria-pressed', String(k === filter.when));
     // Conditions that came from another page and have no menu here.
-    carried.replaceChildren(...[['month', (v) => `${MONTHS[v.slice(5) - 1]} ${v.slice(0, 4)}`], ['country', countryName], ['alliance', (v) => v]].filter(([k]) => filter[k])
+    carried.replaceChildren(...[['month', (v) => `${MONTHS[v.slice(5) - 1]} ${v.slice(0, 4)}`], ['country', countryName], ['alliance', (v) => v], ['route', (v) => v]].filter(([k]) => filter[k])
       .map(([k, name]) => h('button', { type: 'button', class: 'btn small', 'aria-label': `Remove filter ${name(filter[k])}`, onclick: () => { filter[k] = ''; app.listShown = 0; show(); } }, name(filter[k]), icon('close'))));
     results.replaceChildren();
     if (!list.length) results.append(h('p', { class: 'none' }, app.flights.length ? 'No flights match. Try fewer words or clear the filters.' : 'No flights yet. Import your Flighty file or add one by hand.'));

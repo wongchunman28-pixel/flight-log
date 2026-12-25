@@ -3,6 +3,8 @@ import { KM_PER_MI } from './geo.js';
 const int = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
 export const num = (n) => int.format(n);
 export const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+const places = new Intl.PluralRules('en', { type: 'ordinal' });
+export const ordinal = (n) => `${num(n)}${{ one: 'st', two: 'nd', few: 'rd', other: 'th' }[places.select(n)]}`;
 export const inUnits = (km, units) => (units === 'mi' ? km / KM_PER_MI : km);
 export const distance = (km, units) => `${num(inUnits(km, units))} ${units}`;
 export const compact = (n) => (n >= 10000 ? `${+(n / 1000).toFixed(1)}K` : num(n));

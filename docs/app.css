@@ -252,6 +252,12 @@ summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border
 
 .v-flight .note, .v-next .note { background: var(--fill); color: var(--ink); }
 
+/* One airport */
+.code { font-size: 26px; font-weight: 400; letter-spacing: -.02em; }
+.code b { display: block; font-size: 76px; font-weight: 200; line-height: .95; letter-spacing: -.05em; }
+.code + .fine { margin-top: -8px; }
+.v-airport .map { margin-top: 12px; }
+
 /* The flight on a card: what happened above the tear line, seat and booking below */
 .pass { padding: 18px; margin-top: 8px; border-radius: 26px; background: var(--pass); --good: var(--pass-good); --bad: var(--pass-bad); --warn: var(--pass-warn); }
 .pass-head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--pass-hair); }
@@ -343,7 +349,10 @@ summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border
 .zoom { justify-self: end; display: grid; gap: 8px; }
 .zoom .round { background: var(--surface); border-color: transparent; box-shadow: var(--shadow); }
 .sheet { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
-.sheet div { flex: 1; }
+.sheet > div, .sheet > a { flex: 1; }
+.sheet > a { color: inherit; text-decoration: none; }
+.sheet > a b { color: var(--accent); }
+.sheet .chevron { display: inline-block; margin: 0 0 2px 8px; border-color: var(--accent); }
 .sheet b { display: block; font-size: 18px; font-weight: 500; line-height: 1.3; }
 .sheet .btn { flex: none; }
 
@@ -441,7 +450,7 @@ dialog .actions button:first-child { background: var(--fill) !important; }
   .places { font-size: 14px; }
   .own { white-space: normal; }
   .sheet { flex-wrap: wrap; }
-  .sheet > div { flex-basis: 100%; }
+  .sheet > div, .sheet > a { flex-basis: 100%; }
   .sheet .btn { flex: 1; }
   .pass .tiles dd { font-size: 17px; }
   .times { font-size: 13px; letter-spacing: -.01em; }

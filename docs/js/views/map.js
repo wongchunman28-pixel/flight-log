@@ -24,19 +24,21 @@ export function map(app) {
     let title;
     let text;
     let conditions;
+    let page;
     if (x.airport) {
       const a = airport(x.airport);
       const mine = list.filter((f) => f.from === x.airport || f.landed === x.airport);
       title = `${x.airport} ${a.place}`;
       text = `${plural(mine.length, 'flight')}, ${countryName(a.country)}`;
       conditions = { airport: x.airport };
+      page = `#airport-${x.airport}`;
     } else {
       const r = routes.find((q) => `${q.from.code}${q.to.code}` === x.routeKey);
       title = `${r.from.code}–${r.to.code}`;
       text = `${plural(r.count, 'flight')}, ${distance(distanceKm(r.from, r.to), app.units)}`;
-      conditions = { q: `${r.from.code} ${r.to.code}` };
+      conditions = { route: st.routeOf(r.from.code, r.to.code) };
     }
-    sheet.replaceChildren(h('div', {}, h('b', {}, title), h('small', {}, text)),
+    sheet.replaceChildren(page ? h('a', { href: page }, h('b', {}, title, h('i', { class: 'chevron', 'aria-hidden': 'true' })), h('small', {}, text)) : h('div', {}, h('b', {}, title), h('small', {}, text)),
       h('button', { type: 'button', class: 'btn small primary', onclick: () => openFlights(app, { year: app.year ?? '', ...conditions }) }, 'View flights'),
       h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: () => world.clear() }, icon('close')));
   };

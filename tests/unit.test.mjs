@@ -21,7 +21,7 @@ import { machineLines } from '../docs/js/yearcard.js';
 import { SAMPLE, HEADER, toCsv, flight } from './fixture.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../docs/data/${f}`, import.meta.url)));
-setRef(json('airports.json'), json('airlines.json'), json('alliances.json'), json('registrations.json'));
+setRef(json('airports.json'), json('airlines.json'), json('alliances.json'), json('registrations.json'), json('airline-names.json'));
 const NOW = Date.UTC(2026, 11, 24);
 let n = 0;
 const id = () => `id${n++}`;
@@ -348,6 +348,41 @@ test('history counts up to a flight and in all', () => {
   assert.deepEqual(stats.history(all, f).map((r) => [r.label, r.then, r.all]), [['Cathay Pacific', 2, 4], ['HKG', 2, 4], ['LHR', 1, 3], ['HKG to LHR', 1, 1], ['Airbus A350-1000', 1, 1], ['B-LXA', 1, 1]]);
 });
 
+test('on this day: earlier years only, and only flights taken', () => {
+  const day = (id, date, x) => flight(id, 'EVA', '198', 'TPE', 'NRT', `${date}T08:50`, `${date}T13:15`, x);
+  const all = importAll([day('t1', '2019-12-24'), day('t2', '2023-12-24'), day('t3', '2023-12-25'), day('t4', '2026-12-24'), day('t5', '2021-12-24', { future: true, 'Canceled': 'true' }), day('t6', '2027-12-24', { future: true })])
+    .records.map((r) => derive(r, Date.UTC(2026, 11, 24, 12))).sort((a, b) => b.sort - a.sort);
+  assert.deepEqual(stats.onThisDay(all, '2026-12-24').map((f) => f.date), ['2023-12-24', '2019-12-24']);
+  assert.deepEqual(stats.onThisDay(all, '2026-12-23'), []);
+});
+
+test('airport: every count on its page', () => {
+  const all = importAll(SAMPLE).records.map((r) => derive(r, NOW));
+  const at = (code) => {
+    const v = stats.visits(all, code);
+    return { flights: v.list.length, departures: v.departures, arrivals: v.arrivals, others: v.others.map((r) => `${r.key} ${r.count}`), airlines: v.airlines.map((r) => `${r.key} ${r.count}`), leaving: v.leaving, landing: v.landing };
+  };
+  assert.deepEqual(at('HKG'), { flights: 4, departures: 2, arrivals: 2, others: ['TPE 3', 'LHR 1'], airlines: ['CPA 4'], leaving: { n: 2, onTime: 0 }, landing: { n: 2, onTime: 2 } });
+  // A diverted flight belongs to the airport it reached, without the gate and the delay of the other one.
+  assert.deepEqual(at('LGW'), { flights: 1, departures: 0, arrivals: 1, others: ['IST 1'], airlines: ['THY 1'], leaving: { n: 0, onTime: 0 }, landing: { n: 0, onTime: 0 } });
+  assert.deepEqual(at('LHR').others, ['TPE 1', 'HKG 1', 'CDG 1']);
+  // As many as in the ranking on Stats, and as in the lists it leads to.
+  const ranks = stats.rank(stats.flown(all), (f) => [f.from, f.landed]);
+  for (const r of ranks) assert.equal(stats.visits(all, r.key).list.length, r.count, r.key);
+  assert.deepEqual([stats.visits(all, ranks[0].key).place, stats.visits(all, 'HKG').of], [1, ranks.length]);
+  assert.deepEqual(stats.visits(all, 'XXX').list, []);
+  // Terminals and gates at this airport, whichever end of the flight it was.
+  const v = stats.visits(importAll([flight('g1', 'EVA', '1', 'TPE', 'HKG', '2024-01-01T08:00', '2024-01-01T10:00', { 'Dep Gate': 'C6', 'Arr Gate': '23' }), flight('g2', 'EVA', '2', 'HKG', 'TPE', '2024-01-02T08:00', '2024-01-02T10:00', { 'Dep Gate': '23', 'Arr Gate': 'A1' })]).records.map((r) => derive(r, NOW)), 'HKG');
+  assert.deepEqual([v.gates.map((r) => [r.key, r.count]), v.terminals], [[['23', 2]], []]);
+});
+
+test('a route is found by its two airports, not by letters that also spell something else', () => {
+  const all = importAll([...SAMPLE, flight('hs', 'SIA', '891', 'HKG', 'SIN', '2024-07-01T08:00', '2024-07-01T12:00')]).records.map((r) => derive(r, NOW));
+  const on = (route) => all.filter((f) => matches(f, { ...blankFilter(), route })).map((f) => f.code);
+  assert.deepEqual(on(stats.routeOf('SIN', 'HKG')), ['SQ 891']); // SIN is also in “Business”
+  assert.deepEqual(on(stats.routeOf('TPE', 'HKG')).sort(), ['CX 408', 'CX 465', 'CX 469']);
+});
+
 test('trend fills years with no flights', () => {
   const rows = [flight('1', 'EVA', '1', 'TPE', 'NRT', '2019-01-01T01:00', '2019-01-01T05:00'), flight('2', 'EVA', '1', 'TPE', 'NRT', '2022-01-01T01:00', '2022-01-01T05:00')];
   assert.deepEqual(stats.trend(importAll(rows).records.map((r) => derive(r, NOW))).map((s) => s.count), [1, 0, 0, 1]);
@@ -370,6 +405,34 @@ test('airline codes: ICAO, IATA and unknown', () => {
   assert.deepEqual(airline('TGW'), { icao: 'TGW', name: 'Scoot', iata: 'TR' });
   assert.deepEqual(['TR', 'LX', 'QF', 'CA', 'KA', 'MI', '9C', 'JL', 'CX', 'VZ'].map((c) => airline(c).icao), ['TGW', 'SWR', 'QFA', 'CCA', 'HDA', 'SLK', 'CQH', 'JAL', 'CPA', 'TVJ']);
   assert.equal(airline('constructor').unknown, true);
+});
+
+test('airlines go by their name on the day', () => {
+  const dayAfter = (d) => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
+  const called = (code, date, number) => { const l = airline(code, date, number); return [l.name, l.later]; };
+  // The last day under each name, and the day after.
+  for (const [code, name, last, now] of [
+    ['HDA', 'Dragonair', '2016-11-20', 'Cathay Dragon'], ['MXD', 'Malindo Air', '2022-04-27', 'Batik Air Malaysia'], ['TWB', 'T’way Air', '2026-09-09', 'Trinity Airways'],
+    ['VOZ', 'Virgin Blue', '2011-05-03', 'Virgin Australia'], ['FJI', 'Air Pacific', '2013-06-26', 'Fiji Airways'], ['SNJ', 'Skynet Asia Airways', '2011-06-30', 'Solaseed Air'],
+    ['KHV', 'Cambodia Angkor Air', '2024-12-31', 'Air Cambodia'], ['CRK', 'CR Airways', '2006-09-21', 'Hong Kong Airlines'], ['PIC', 'Jetstar Pacific', '2020-07-28', 'Pacific Airlines'],
+  ]) {
+    assert.deepEqual(called(code, last), [name, now]);
+    assert.deepEqual(called(code, dayAfter(last)), [now, undefined]);
+    assert.deepEqual(called(code), [now, undefined]);
+  }
+  assert.deepEqual(called('PIC', '2008-05-22'), ['Pacific Airlines', undefined]); // the same name before and after
+  // Tigerair flew with four digits. Three were Scoot’s, from its first day until the two became one.
+  assert.deepEqual([['2012-06-03', '100'], ['2012-06-04', '100'], ['2012-06-04', '2100'], ['2013-07-02', '2100'], ['2013-07-03', '2100'], ['2017-07-24', '2100'], ['2017-07-24', '100'], ['2017-07-25', '2100']].map((x) => airline('TGW', ...x).name),
+    ['Tiger Airways', 'Scoot', 'Tiger Airways', 'Tiger Airways', 'Tigerair', 'Tigerair', 'Scoot', 'Scoot']);
+  // Codes that another airline used first.
+  assert.deepEqual([airline('BMA', '2012-10-27'), airline('BMA', '2025-01-01').name], [{ icao: 'BMA', name: 'bmi', iata: 'BD' }, 'BermudAir']);
+  assert.deepEqual(['2023-12-31', '2025-09-30'].map((d) => airline('WE', d)), [{ icao: 'THD', name: 'Thai Smile', iata: 'WE' }, { icao: 'PTA', name: 'Parata Air', iata: 'WE' }]);
+  // On a flight. Rankings keep the two names together.
+  const f = one(flight('ka', 'HDA', '488', 'HKG', 'TPE', '2015-03-02T09:15', '2015-03-02T11:00'));
+  assert.deepEqual([f.code, f.line.name, f.line.later, f.airline], ['KA 488', 'Dragonair', 'Cathay Dragon', 'HDA']);
+  // The table itself.
+  const lines = json('airlines.json');
+  for (const [code, list] of Object.entries(json('airline-names.json'))) for (const x of list) assert.ok(lines[code] && x.name && /^\d{4}-\d\d-\d\d$/.test(x.to), code);
 });
 
 test('aircraft: ICAO type codes, and none where the name leaves it open', () => {

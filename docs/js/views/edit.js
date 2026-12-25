@@ -16,9 +16,9 @@ const CODES = new Set(['airline', 'number', 'from', 'to', 'divertedTo', 'tail', 
 /** Lets “BR198” or “BR 198” in the number box stand for airline BR, flight 198. */
 export function tidy(v) {
   const m = /^([A-Z]{3}|[A-Z0-9]{2})\s*(\d{1,4}[A-Z]?)$/.exec(v.number ?? '');
-  const line = m && /[A-Z]/.test(m[1]) ? airline(m[1]) : null;
-  if (line && !line.unknown && (!v.airline || airline(v.airline).icao === line.icao)) { v.airline = line.icao; v.number = m[2]; }
-  if (v.airline) v.airline = airline(v.airline).icao;
+  const line = m && /[A-Z]/.test(m[1]) ? airline(m[1], v.date) : null;
+  if (line && !line.unknown && (!v.airline || airline(v.airline, v.date).icao === line.icao)) { v.airline = line.icao; v.number = m[2]; }
+  if (v.airline) v.airline = airline(v.airline, v.date).icao;
   return v;
 }
 
@@ -30,6 +30,7 @@ export function edit(app, id) {
   const draft = readDraft(key);
   const values = draft ?? start;
   const inputs = {};
+  const hints = [];
 
   const field = (name, label, props = {}, hint) => {
     const { tag = 'input', options, ...rest } = props;
@@ -45,14 +46,14 @@ export function edit(app, id) {
     if (hint) {
       el.setAttribute('aria-describedby', info.id);
       const say = () => { info.textContent = el.value.trim() ? hint(el.value.trim().toUpperCase()) : ''; };
-      el.addEventListener('input', say);
+      hints.push(say);
       say();
     }
     return h('div', { class: rest.type === 'checkbox' ? 'field check' : 'field' }, h('label', { for: el.id }, label), el, hint && info);
   };
   const code3 = { maxlength: 3, placeholder: 'TPE' };
   const place = (c) => (c.length < 3 ? '' : airport(c) ? `${airport(c).place}, ${airport(c).name}` : 'Not in the airport list. Distance and duration can’t be worked out.');
-  const carrier = (c) => (c.length < 2 ? '' : airline(c).unknown ? 'Not in the airline list' : airline(c).name);
+  const carrier = (c) => { const line = airline(c, inputs.date.value, inputs.number?.value ?? values.number); return c.length < 2 ? '' : line.unknown ? 'Not in the airline list' : line.name; };
   const when = (name, label) => field(name, label, { type: 'datetime-local' });
   const group = (title, open, ...body) => h('details', { class: 'panel', open }, h('summary', {}, title), h('div', { class: 'grid' }, body));
 
@@ -83,7 +84,11 @@ export function edit(app, id) {
     return v;
   };
   const changed = () => { const v = collect(); return FIELDS.some((k) => (v[k] ?? null) !== (start[k] ?? null)); };
-  form.addEventListener('input', () => (changed() ? writeDraft(key, collect()) : dropDraft()));
+  form.addEventListener('input', () => {
+    for (const say of hints) say(); // the airline behind a code can depend on the date
+    if (changed()) writeDraft(key, collect());
+    else dropDraft();
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

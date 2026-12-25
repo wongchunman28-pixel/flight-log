@@ -13,11 +13,13 @@ import { settings } from './views/settings.js';
 import { year } from './views/year.js';
 import { map } from './views/map.js';
 import { milestones } from './views/milestones.js';
+import { airportPage } from './views/airport.js';
 import { blankFilter } from './filter.js';
+import { today } from './time.js';
 
 const TABS = ['overview', 'flights', 'stats'];
-const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year, map, milestones };
-const WITH_ID = ['flight', 'edit', 'year'];
+const VIEWS = { overview, flights, stats, settings, next, import: importer, new: edit, flight: detail, edit, year, map, milestones, airport: airportPage };
+const WITH_ID = ['flight', 'edit', 'year', 'airport'];
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 
@@ -50,11 +52,11 @@ const app = {
     history.back();
   },
   refresh() { render(true); },
-  /** An upcoming flight may have left since the page was drawn. */
+  /** An upcoming flight may have left since the page was drawn, or a new day begun. */
   recheck() {
     const before = app.flights.map((f) => f.status).join();
     rederive();
-    if (!/^(edit|new|import)/.test(current) && before !== app.flights.map((f) => f.status).join()) render(true);
+    if (!/^(edit|new|import)/.test(current) && (drawnOn !== today() || before !== app.flights.map((f) => f.status).join())) render(true);
   },
   get needsBackup() { return app.records.length > 0 && (app.changedAt ?? 0) > (app.backupAt ?? 0); },
 
@@ -86,14 +88,16 @@ const scrolls = new Map();
 let current = null;
 let at = history.state?.i ?? 0; // how many pages back the first one is
 let pending = null;
+let drawnOn = null; // the day
 
 function parse() {
   const raw = decodeURIComponent(location.hash.slice(1));
-  const [, name, id] = /^(flight|edit|year)-(.+)$/.exec(raw) ?? [null, raw, null];
+  const [, name, id] = /^(flight|edit|year|airport)-(.+)$/.exec(raw) ?? [null, raw, null];
   return Object.hasOwn(VIEWS, name) && (id || !WITH_ID.includes(name)) ? { name, id } : { name: 'overview', id: null };
 }
 
-function render(keepScroll = false) {
+/** `returning`: this page was open before, so it goes on where it was left. */
+function render(keepScroll = false, returning = false) {
   const route = parse();
   const key = `${route.name}-${route.id ?? ''}`;
   if (current && !keepScroll) scrolls.set(current, scrollY);
@@ -101,6 +105,7 @@ function render(keepScroll = false) {
   const back = !keepScroll && scrolls.has(key);
   const changed = current !== key;
   current = key;
+  drawnOn = today();
   if (!back && !keepScroll) app.listShown = 0;
   view.className = `v-${route.name}`;
   view.replaceChildren(VIEWS[route.name](app, route.id));
@@ -108,7 +113,7 @@ function render(keepScroll = false) {
   for (const a of tabs.querySelectorAll('.tabs a')) a.setAttribute('aria-current', a.hash === `#${route.name}` ? 'page' : 'false');
   document.title = `${view.querySelector('h1')?.textContent ?? 'Flight log'} | Flight log`;
   if (changed) view.focus({ preventScroll: true });
-  scrollTo(0, TABS.includes(route.name) || keepScroll ? y : 0);
+  scrollTo(0, TABS.includes(route.name) || keepScroll || returning ? y : 0);
   if (!keepScroll) {
     hideToast();
     if (pending) toast(...pending);
@@ -118,9 +123,10 @@ function render(keepScroll = false) {
 }
 
 addEventListener('hashchange', () => {
-  if (history.state?.i == null) history.replaceState({ i: ++at }, '');
-  else at = history.state.i;
-  render();
+  const returning = history.state?.i != null;
+  if (returning) at = history.state.i;
+  else history.replaceState({ i: ++at }, '');
+  render(false, returning);
 });
 if (history.state?.i == null) history.replaceState({ i: 0 }, '');
 history.scrollRestoration = 'manual';

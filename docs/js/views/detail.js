@@ -76,7 +76,7 @@ function durationSection(t) {
 function aircraftSection(f) {
   const { maker, type } = aircraft(f.aircraft);
   const codes = f.line && !f.line.unknown && [f.line.iata, f.line.icao].filter(Boolean).join(' / ');
-  const rows = [['Airline', f.line?.name], ['Airline codes', codes], ['Manufacturer', maker], ['Type', type], ['Tail number', f.tail]];
+  const rows = [['Airline', f.line?.name, f.line?.later && `Later ${f.line.later}`], ['Airline codes', codes], ['Manufacturer', maker], ['Type', type], ['Tail number', f.tail]];
   return rows.some(([, v]) => v) ? section('Aircraft', panel(facts(rows))) : null;
 }
 
@@ -85,7 +85,7 @@ function historySection(app, f) {
   const rows = history(app.flights, f);
   if (!rows.length) return null;
   const upTo = f.status === 'flown';
-  return section('Your history', panel(h('ul', { class: 'history' }, rows.map((r) => h('li', {}, h('button', { type: 'button', class: 'rank', onclick: () => openFlights(app, r.filter) },
+  return section('Your history', panel(h('ul', { class: 'history' }, rows.map((r) => h('li', {}, h('button', { type: 'button', class: 'rank', onclick: () => (r.filter.airport ? app.go(`airport-${r.filter.airport}`) : openFlights(app, r.filter)) },
     h('span', {}, r.label), h('b', {}, upTo ? [num(r.then), h('small', {}, ` of ${num(r.all)}`)] : num(r.all)), h('i', { class: 'chevron', 'aria-hidden': 'true' })))))),
     h('p', { class: 'fine' }, upTo ? 'Which flight this was with each, out of all your flights so far.' : 'Flights you’ve taken so far with each.'));
 }

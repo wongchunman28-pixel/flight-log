@@ -74,6 +74,43 @@ async function main() {
   await page.getByText('3 flights found.').waitFor();
   await page.getByRole('searchbox').fill('br198 23k');
   await page.getByText('1 flight found.').waitFor();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+
+  // An airport leads to its page, and from there to its routes, airlines and flights.
+  await go(page, 'stats', 'Stats');
+  await page.getByRole('button', { name: /^HKG\s*Hong Kong/ }).click();
+  await page.getByRole('heading', { level: 1, name: 'HKG Hong Kong' }).waitFor();
+  assert.match(await page.locator('.figures').innerText(), /^Flights\s+4\s+Departures\s+2\s+Arrivals\s+2$/);
+  assert.match(await page.locator('.facts').first().innerText(), /First flight\s+11 Jun 2022\s+CX 465, TPE to HKG\s+Latest flight\s+6 Oct 2025\s+CX 408, HKG to TPE\s+Among your airports\s+\d+(st|nd|rd|th) of \d+/);
+  assert.match(await page.locator('.facts').last().innerText(), /Departures\s+0%\s+0 of 2 flights\s+Arrivals\s+100%\s+2 of 2 flights/);
+  assert.equal(await page.locator('.map canvas').count(), 1);
+  await page.getByRole('button', { name: /^TPE\s*Taipei/ }).click();
+  await page.getByText('3 flights found.').waitFor();
+  await page.getByRole('button', { name: 'Remove filter HKG–TPE' }).click();
+  assert.equal(await page.locator('.strip').count(), 26);
+  await page.goBack();
+  const cathay = page.getByRole('button', { name: /^Cathay Pacific/ });
+  await cathay.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => scrollY);
+  assert.ok(place > 0);
+  await cathay.click();
+  await page.getByText('4 flights found.').waitFor();
+  await page.goBack();
+  await page.getByRole('heading', { level: 1, name: 'HKG Hong Kong' }).waitFor();
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => scrollY), place); // where it was left
+  await page.getByRole('link', { name: '6 Oct 2025' }).click();
+  await page.getByRole('heading', { level: 1, name: 'CX 408' }).waitFor();
+  await page.locator('.history').getByRole('button', { name: /^HKG\s*4/ }).click();
+  await page.getByRole('heading', { level: 1, name: 'HKG Hong Kong' }).waitFor();
+  await page.getByRole('button', { name: 'View flights' }).click();
+  await page.getByText('4 flights found.').waitFor();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await go(page, 'airport-ZRH', 'ZRH Zurich');
+  await page.getByText('You haven’t flown from or to this airport yet.').waitFor();
+  await go(page, 'flights', 'Flights');
+  await page.getByRole('searchbox').fill('br198 23k');
+  await page.getByText('1 flight found.').waitFor();
 
   // Details, and text from the file is shown as text.
   await page.locator('.strip').click();
@@ -244,6 +281,39 @@ async function upcoming() {
   console.log('ok  countdown to the next flight, across time zones and past departure');
 }
 
+/** What was flown on this day in other years, also after a night with the app left open. Old flights carry the airline's old name. */
+async function anniversary() {
+  const { page, site, context } = await start('anniversary', { serviceWorkers: 'block', timezoneId: 'Asia/Taipei' });
+  await page.clock.install({ time: new Date('2030-05-01T23:00:00+08:00') });
+  await page.reload();
+  await importFile(page, [...SAMPLE, flight('ka', 'HDA', '488', 'HKG', 'TPE', '2015-05-02T09:15', '2015-05-02T11:00')]);
+  await page.getByRole('button', { name: 'Import 27 flights' }).click();
+  await page.locator('.headline').waitFor();
+  const day = page.locator('section', { has: page.getByRole('heading', { name: /^On this day/ }) });
+  assert.deepEqual([await day.getByRole('heading').innerText(), await day.locator('.strip-top b').allTextContents()], ['On this day in 2026', ['BR 192']]);
+  await page.getByRole('button', { name: '2026', exact: true }).click(); // a year has no use for it
+  assert.equal(await day.count(), 0);
+  await page.getByRole('button', { name: 'All time' }).click();
+  await page.clock.fastForward(2 * 3600000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByRole('heading', { name: 'On this day', exact: true }).waitFor();
+  assert.deepEqual(await day.locator('.strip-top b').allTextContents(), ['NH 993', 'KA 488']);
+  await day.locator('.strip').last().click();
+  await page.getByRole('heading', { level: 1, name: 'KA 488' }).waitFor();
+  assert.match(await page.locator('.pass-head').innerText(), /^Dragonair/);
+  assert.match(await page.locator('#view').innerText(), /Airline\s+Dragonair\s+Later Cathay Dragon/);
+  await go(page, 'flights', 'Flights');
+  assert.ok((await page.getByLabel('airline', { exact: true }).locator('option').allTextContents()).includes('Dragonair'));
+  for (const words of ['dragonair', 'cathay dragon']) {
+    await page.getByRole('searchbox').fill(words);
+    await page.getByText('1 flight found.').waitFor();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+  }
+  await context.close();
+  site.close();
+  console.log('ok  on this day, a new day, former airline names');
+}
+
 async function update() {
   const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
   const files = {};
@@ -318,13 +388,17 @@ async function extras() {
   await page.waitForTimeout(300);
   assert.notEqual(await picture(), beforePinch);
   assert.equal(await page.locator('.sheet').isVisible(), false); // a pinch chooses nothing
-  // With one year chosen the map fits it, so its airports are on screen: tap around until one answers.
+  // With one year chosen the map fits it, so its airports are on screen: tap around until one answers. Taps closer than 30 px would zoom.
   await page.getByRole('button', { name: '2025', exact: true }).click();
   await page.waitForTimeout(900);
   let hit = false;
-  for (let y = 160; y < 620 && !hit; y += 30) for (let x = 25; x < 380 && !hit; x += 30) { await page.mouse.click(x, y); await page.waitForTimeout(5); hit = await page.locator('.sheet').isVisible(); }
-  assert.ok(hit, 'nothing on the map could be chosen');
-  assert.match(await page.locator('.sheet').innerText(), /^(HKG Hong Kong|TPE Taipei \(Taoyuan\)|\w{3}–\w{3})\s+2 flights/);
+  for (let y = 160; y < 540 && !hit; y += 30) for (let x = 25; x < 380 && !hit; x += 30) { await page.mouse.click(x, y); await page.waitForTimeout(5); hit = await page.locator('.sheet a').isVisible(); }
+  assert.ok(hit, 'no airport on the map could be chosen');
+  assert.match(await page.locator('.sheet').innerText(), /^(HKG Hong Kong|TPE Taipei \(Taoyuan\))\s+2 flights/);
+  // Its name leads to the airport's page.
+  await page.locator('.sheet a').click();
+  await page.getByRole('heading', { level: 1, name: /^(HKG Hong Kong|TPE Taipei \(Taoyuan\))$/ }).waitFor();
+  await page.goBack();
   await page.getByRole('button', { name: 'View flights' }).click();
   await page.getByText('2 flights found.').waitFor();
   await page.goBack();
@@ -396,7 +470,7 @@ async function layout() {
     await page.locator('.headline').waitFor();
     const id = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'long').id); }; }));
     const plain = await page.evaluate(() => new Promise((ok) => { indexedDB.open('flight-log').onsuccess = (e) => { e.target.result.transaction('flights').objectStore('flights').getAll().onsuccess = (r) => ok(r.target.result.find((x) => x.imported.flightyId === 'b03').id); }; }));
-    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'map', 'milestones', 'year-2023', 'year-2022', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
+    for (const hash of [`flight-${plain}`, 'overview', 'next', 'flights', 'stats', 'map', 'milestones', 'year-2023', 'year-2022', 'airport-TPE', 'airport-LGW', 'airport-QQX', 'settings', 'import', 'new', `flight-${id}`, `edit-${id}`]) {
       await page.evaluate((x) => { location.hash = x; }, hash);
       await page.waitForTimeout(120);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -426,7 +500,7 @@ async function speed() {
   await page.reload();
   await page.locator('.headline').waitFor();
   times.open = Date.now() - t0;
-  for (const hash of ['flights', 'stats', 'milestones', 'map', 'year-2023', 'overview']) {
+  for (const hash of ['flights', 'stats', 'milestones', 'map', 'year-2023', 'airport-TPE', 'overview']) {
     times[hash] = await page.evaluate((x) => new Promise((ok) => { const t = performance.now(); location.hash = x; requestAnimationFrame(() => setTimeout(() => ok(Math.round(performance.now() - t)))); }), hash);
   }
   for (const [k, v] of Object.entries(times)) if (v > (k === 'open' ? 3000 : 600)) problems.push(`slow with 1,000 flights: ${k} took ${v} ms`);
@@ -435,7 +509,7 @@ async function speed() {
   console.log('ok  1,000 flights at a quarter of this CPU, ms:', JSON.stringify(times));
 }
 
-const results = await Promise.allSettled([main(), upcoming(), update(), extras(), layout(), speed()]);
+const results = await Promise.allSettled([main(), upcoming(), anniversary(), update(), extras(), layout(), speed()]);
 await browser.close();
 for (const r of results) if (r.status === 'rejected') problems.push(r.reason.stack);
 if (problems.length) { console.error(problems.join('\n\n')); process.exit(1); }

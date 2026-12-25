@@ -17,12 +17,14 @@ export function atlas(detail) {
   return outlines.get(detail);
 }
 
+const heights = new Map(); // of maps drawn before: a page is then as long as it was, and can go on where it was left
+
 /**
  * routes: [{ from, to, count }], each end { code, lat, lon }.
  * The map picks its own height, between min and max, from the shape of the routes.
  */
 export function routeMap({ routes, label, min = 230, max = 380, single = false }) {
-  const canvas = h('canvas', { role: 'img', 'aria-label': label });
+  const canvas = h('canvas', { role: 'img', 'aria-label': label, style: { height: heights.get(label) ?? '' } });
   const box = h('div', { class: 'map' }, canvas);
   const visits = new Map();
   for (const r of routes) for (const p of [r.from, r.to]) visits.set(p.code, { ...p, n: (visits.get(p.code)?.n ?? 0) + r.count });
@@ -53,6 +55,7 @@ export function routeMap({ routes, label, min = 230, max = 380, single = false }
     const dpr = Math.min(3, devicePixelRatio || 1);
     canvas.width = w * dpr;
     canvas.height = H * dpr;
+    heights.set(label, `${H}px`);
     canvas.style.setProperty('height', `${H}px`);
     const css = getComputedStyle(document.documentElement);
     const c = (n) => css.getPropertyValue(n).trim();

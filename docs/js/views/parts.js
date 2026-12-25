@@ -61,6 +61,8 @@ export const installNote = () => h('aside', { class: 'note' }, h('strong', {}, '
   h('p', {}, 'Tap Share in Safari, then Add to Home Screen, and open Flight log from its icon. The installed app keeps its own flights: anything you import here in Safari won’t show up there.'));
 
 export const panel = (...body) => h('div', { class: 'panel' }, body);
+/** Large figures side by side: [label, value, unit] each. */
+export const figures = (...rows) => h('dl', { class: 'panel figures' }, rows.map(([label, value, unit]) => h('div', {}, h('dt', {}, label), h('dd', {}, value, unit && h('small', {}, ` ${unit}`)))));
 export const head = (title, ...right) => h('header', { class: 'head page' }, h('h1', {}, title), right);
 
 /** Label over value, two across. A third entry is a note; long values take the full width. */

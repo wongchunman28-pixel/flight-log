@@ -1,0 +1,14 @@
+{
+"HDA": [{"to": "2016-11-20", "name": "Dragonair"}],
+"TGW": [{"to": "2012-06-03", "name": "Tiger Airways"}, {"to": "2017-07-24", "number": "^\\d{1,3}[A-Z]?$", "name": "Scoot"}, {"to": "2013-07-02", "name": "Tiger Airways"}, {"to": "2017-07-24", "name": "Tigerair"}],
+"CRK": [{"to": "2006-09-21", "name": "CR Airways"}],
+"MXD": [{"to": "2022-04-27", "name": "Malindo Air"}],
+"TWB": [{"to": "2026-09-09", "name": "T’way Air"}],
+"SNJ": [{"to": "2011-06-30", "name": "Skynet Asia Airways"}],
+"KHV": [{"to": "2024-12-31", "name": "Cambodia Angkor Air"}],
+"PIC": [{"to": "2008-05-22", "name": "Pacific Airlines"}, {"to": "2020-07-28", "name": "Jetstar Pacific"}],
+"VOZ": [{"to": "2011-05-03", "name": "Virgin Blue"}],
+"FJI": [{"to": "2013-06-26", "name": "Air Pacific"}],
+"BMA": [{"to": "2012-10-27", "name": "bmi", "iata": "BD"}],
+"PTA": [{"to": "2023-12-31", "name": "Thai Smile", "iata": "WE", "icao": "THD"}]
+}

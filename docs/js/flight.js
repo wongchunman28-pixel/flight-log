@@ -31,7 +31,7 @@ export function derive(rec, now = Date.now()) {
   const from = airport(f.from);
   const planned = airport(f.to);
   const landed = f.divertedTo ? airport(f.divertedTo) : planned;
-  const line = airline(f.airline);
+  const line = airline(f.airline, f.date, f.number);
   const issues = [];
 
   // Scheduled arrivals are on the planned airport's clock, actual ones on the clock where it landed.
